@@ -36,7 +36,7 @@
   const A = window.TN_AUTH = {
     ready: false,
     user: null,
-    providers: C.providers || ['kakao', 'google'],   // 로그인 창에 보일 버튼
+    providers: C.providers || ['google'],   // 로그인 창에 보일 버튼 (카카오는 비즈 앱 전환 후 config.js에 'kakao' 추가)
     client: sb,   // 다음 단계(데이터 저장)에서 이 연결을 그대로 써요
     signIn(provider) {
       return sb.auth.signInWithOAuth({

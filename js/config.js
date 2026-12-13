@@ -10,6 +10,6 @@
  * 값이 비어 있으면 로그인 없이 지금처럼 이 기기에만 저장하는 모드로 동작해요.
  */
 window.TN_CONFIG = {
-  supabaseUrl: '',
-  supabaseKey: ''
+  supabaseUrl: 'https://rwarstylabgwavdvxsqn.supabase.co',
+  supabaseKey: 'sb_publishable_tVCC-38bUZ-IjkNYcCm_og_5Q4F9oz_'
 };

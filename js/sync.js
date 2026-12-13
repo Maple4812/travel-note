@@ -28,6 +28,7 @@
   let again = false;       // 진행 중에 또 바뀌면 끝난 뒤 한 번 더
   let asked = false;       // 이번 로그인에서 '올릴까요?'를 이미 물었는지
   let lastErr = null;
+  let pulled = false;      // 이번 로그인에서 서버 불러오기에 성공했는지
 
   const sb = () => window.TN_AUTH && window.TN_AUTH.client;
   const app = () => window.TN_APP;
@@ -105,7 +106,7 @@
     el.className = 'syncst ' + kind;
     el.innerHTML = '<i></i>' + text;
     el.title = kind === 'err' ? (lastErr || '') + ' · 눌러서 다시 시도' : '';
-    el.onclick = kind === 'err' ? () => full() : null;
+    el.onclick = kind === 'err' ? () => { app().toast('저장 실패: ' + (lastErr || '알 수 없는 오류') + ' · 다시 시도할게요'); full(); } : null;
   }
 
   // ---------- 서버에서 불러와 합치기 ----------
@@ -207,7 +208,8 @@
     running = true; again = false;
     status('busy', '저장 중…');
     try {
-      if (withPull) await pull();
+      if (withPull) { await pull(); pulled = true; }
+      if (!pulled) throw new Error(lastErr || '아직 서버에서 여행을 불러오지 못했어요');
       await push();
       lastErr = null;
       status('ok', '저장됨');
@@ -276,6 +278,7 @@
     if (next === uid) return;
     uid = next;
     asked = false;
+    pulled = false;
     if (!uid) { status(null); return; }
     status('busy', '불러오는 중…');
     full();

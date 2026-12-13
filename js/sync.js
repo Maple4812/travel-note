@@ -229,23 +229,24 @@
   }
 
   // ---------- 이 기기에만 있는 여행 올리기 ----------
-  function askUpload() {
+  function askUpload(force) {
     const D = app().data();
-    const cand = D.trips.filter(t => !t.acct && !t.localOnly);
-    if (!cand.length || asked) return Promise.resolve();
-    asked = true;
+    const cand = D.trips.filter(t => !t.acct && (force || !t.localOnly));
+    if (asked && !force) return Promise.resolve();
+    asked = true;   // 물어볼 게 없어도 '물어봄'으로 쳐야, 이후 새로 만든 여행이 자동으로 올라가요
+    if (!cand.length) { if (force) app().toast('이 기기의 여행이 모두 계정에 저장돼 있어요'); return Promise.resolve(); }
     const A = app(), esc = A.esc;
     return new Promise(resolve => {
       A.modal(`<h3>이 기기의 여행을 계정에 올릴까요?</h3>
         <p class="mut" style="font-size:14.5px">올린 여행은 다른 기기에서 로그인해도 보여요. 지금은 여행 날짜·도시 같은 기본 정보만 올라가고, 일정·경비 등은 이 기기에 그대로 남아요.</p>
         <div class="uplist">${cand.map(t => { const ex = SAMPLE.has(t.id); return `<label><input type="checkbox" name="upl" value="${esc(t.id)}" ${ex ? '' : 'checked'}><span>${esc(t.title)}${ex ? ' <span class="chip">예시</span>' : ''}</span><small>${esc(t.start)} – ${esc(t.end)}</small></label>`; }).join('')}</div>
-        <p class="note">체크를 끈 여행은 이 기기에만 남고, 다시 묻지 않아요.</p>
+        <p class="note">예시 여행은 기본으로 체크를 꺼 두었어요. 체크를 끈 여행은 이 기기에만 남고, 나중에 <b>설정 → 데이터 → 계정에 올리기</b>에서 언제든 올릴 수 있어요.</p>
         <div class="mf"><button class="btn" id="uplNo">이 기기에만 두기</button><button class="btn ac" id="uplYes">선택한 여행 올리기</button></div>`);
       const done = pick => {
         app().commit(D2 => {
           D2.trips.forEach(t => {
-            if (t.acct || t.localOnly) return;
-            if (pick.has(t.id)) t.acct = uid; else t.localOnly = true;
+            if (t.acct || !cand.includes(t)) return;
+            if (pick.has(t.id)) { t.acct = uid; delete t.localOnly; } else t.localOnly = true;
           });
         });
         A.close();
@@ -256,6 +257,11 @@
       document.getElementById('uplNo').onclick = () => done(new Set());
     });
   }
+
+  // 설정 화면의 '계정에 올리기' 버튼에서 불러요
+  window.TN_SYNC = {
+    askAgain() { if (!uid) return; askUpload(true).then(() => schedule(0)); }
+  };
 
   // ---------- 앱과 연결 ----------
   window.TN_onSave = function (D) {

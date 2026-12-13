@@ -107,7 +107,8 @@ function side(){
  $('#nav').innerHTML=[['new','새 여행 계획하기','plus'],['past','여행 돌아보기','hist'],['settings','설정','gear']].map(([k,l,i],n)=>`<button class="nb ${n===0?'pri':''} ${S.view===k?'on':''}" data-go="${k}">${ic(i)}${l}</button>`).join('');
  const pl=D.trips.filter(t=>t.status==='plan').sort((a,b)=>a.start.localeCompare(b.start));
  $('#tlist').innerHTML=pl.length?pl.map(t=>`<button class="nb ${S.view==='trip'&&S.id===t.id?'on':''}" data-go="trip:${esc(t.id)}"><i class="dot" style="background:${ci(t.stops[0]).cl}"></i><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(t.title)}</span><small>${md(t.start)}</small></button>`).join(''):'<p class="empty" style="padding:0 10px">아직 계획 중인 여행이 없어요.</p>';
- $('#me').innerHTML=`<span class="av" style="background:${COL[0]}">${esc(D.me.name.slice(0,1))}</span><span style="flex:1;line-height:1.3">${esc(D.me.name)}<br><small class="mut">${esc(D.me.email)}</small></span><button class="ib" data-go="settings" aria-label="설정">${ic('gear')}</button>`;
+ const A=window.TN_AUTH;if(A&&!S.user){$('#me').innerHTML=`<button class="btn ac lgb" data-act="login">${ic('user',16)}${A.ready?'로그인':'확인 중…'}</button>`;return}
+ $('#me').innerHTML=`<span class="av" style="background:${COL[0]}">${S.user?.avatar?`<img src="${esc(S.user.avatar)}" alt="" referrerpolicy="no-referrer">`:''}${esc(D.me.name.slice(0,1))}</span><span style="flex:1;line-height:1.3">${esc(D.me.name)}<br><small class="mut">${esc(D.me.email)}</small></span><button class="ib" data-go="settings" aria-label="설정">${ic('gear')}</button>`;
 }
 function top(){const t=T();let c='',a='';
  if(S.view==='trip'&&t){const sl=secList(t).find(s=>s[0]===S.sec);c=`${t.status==='done'?'여행 돌아보기':'계획 중'} / <b>${esc(t.title)}</b>${sl?' / '+sl[1]:''}`;
@@ -129,6 +130,7 @@ document.addEventListener('pointermove',e=>{if(!LD)return;const c=LD.el;LD.y=e.c
  if(!LD.as){const tick=()=>{if(!LD)return;const v=LD.sc;if(LD.y<90)v.scrollTop-=10;else if(LD.y>innerHeight-70)v.scrollTop+=10;LD.as=requestAnimationFrame(tick)};LD.as=requestAnimationFrame(tick)}});
 const ldEnd=()=>{if(!LD)return;const c=LD.el;cancelAnimationFrame(LD.as);c.classList.remove('drag');c.style.transform='';document.body.classList.remove('ldrag');const keys=[...document.querySelectorAll('#cgrid .card')].map(x=>x.dataset.ck);LD=null;saveCardOrd(keys);S.ks=1;render()};
 document.addEventListener('pointerup',ldEnd);document.addEventListener('pointercancel',ldEnd);
+window.TN_onAuth=u=>{S.user=u||null;if(u){D.me={...D.me,name:u.name||D.me.name,email:u.email||D.me.email};save();if($('#ov').classList.contains('on')&&$('#md .lgm'))closeM()}S.ks=1;render()};
 let RP=[];
 function drawRoute(){const s=$('#rsv');if(!s)return;const pts=RP;const W=s.clientWidth,H=s.clientHeight;if(!W)return;const m=W<520?26:56,y=H-56;
  const xs=pts.map((p,i)=>m+i*(W-2*m)/(pts.length-1));let g='';
@@ -731,7 +733,7 @@ function newView(){const f=S.nf,c=f.dest&&ci(f.dest);return `<div class="wrap dt
 
 function setView(){const s=D.set,sw=(k,l,d)=>`<div class="srw"><span>${l}<small>${d}</small></span><input type="checkbox" class="sw" data-set="${k}" ${s[k]?'checked':''} aria-label="${l}"></div>`;
  return `<div class="wrap dt set"><h1 style="font-size:clamp(28px,4vw,40px);font-weight:800">설정</h1>
- <div class="sec"><h3>계정</h3><div class="form2"><label>이름<input data-me="name" value="${esc(D.me.name)}"></label><label>이메일<input type="email" data-me="email" value="${esc(D.me.email)}"></label></div><div class="srw"><span>연결된 로그인<small>카카오 · Google · Apple 로그인은 실제 서비스에서 연동돼요</small></span><span class="chip">예시</span></div></div>
+ <div class="sec"><h3>계정</h3><div class="form2"><label>이름<input data-me="name" value="${esc(D.me.name)}"></label><label>이메일<input type="email" data-me="email" value="${esc(D.me.email)}"></label></div>${window.TN_AUTH?(S.user?`<div class="srw"><span>연결된 로그인<small>${esc(S.user.email||'이메일 없음')} · ${{kakao:'카카오',google:'Google'}[S.user.provider]||S.user.provider}로 로그인했어요</small></span><button class="btn sm dg" data-act="logout">로그아웃</button></div>`:`<div class="srw"><span>로그인<small>로그인하면 여러 기기에서 쓰고 친구와 함께 고칠 수 있어요</small></span><button class="btn sm ac" data-act="login">로그인</button></div>`):`<div class="srw"><span>연결된 로그인<small>카카오 · Google 로그인은 실제 서비스(GitHub 버전)에서 동작해요</small></span><span class="chip">예시</span></div>`}</div>
  <div class="sec"><h3>환경설정</h3><div class="srw"><span>화면 모드<small>시스템을 고르면 기기 설정을 따라가요</small></span><div class="seg">${[['system','시스템'],['light','라이트'],['dark','다크']].map(([k,n])=>`<button class="${(s.theme||'system')===k?'on':''}" data-thm="${k}">${n}</button>`).join('')}</div></div><div class="srw"><span>온도 단위</span><div class="seg"><button class="${s.unit==='C'?'on':''}" data-unit="C">°C</button><button class="${s.unit==='F'?'on':''}" data-unit="F">°F</button></div></div>
  <div class="srw"><span>언어</span><select data-set="lang"><option value="ko" ${s.lang==='ko'?'selected':''}>한국어</option><option value="en" ${s.lang==='en'?'selected':''}>English</option><option value="ja" ${s.lang==='ja'?'selected':''}>日本語</option></select></div></div>
  <div class="sec"><h3>알림</h3>${sw('n1','항공권 가격 변동','선택한 날짜의 최저가가 내려가면 알려 줘요')}${sw('n2','일정 알림','출발 전날과 각 일정 30분 전')}${sw('n3','친구 활동','공유 여행에 친구가 일정을 추가하면')}</div>
@@ -822,6 +824,12 @@ document.addEventListener('click',e=>{
  if(d.hbdel!==undefined){t.hbook=t.hbook||{};delete t.hbook[d.hbdel];syncExp(t,'hotel'+d.hbdel,'',0);autoEv(t);toast('숙소 기록을 지웠어요');S.ks=1;return render()}
  if(d.act==='ovback'){const q=S.pend;if(!q)return closeM();return evForm(q.id?{...q.o,id:q.id}:{...q.o,cost:q.c||'',cur:q.cu},!q.id)}
  if(d.act==='ovok'){const q=S.pend;if(!q)return closeM();return saveEv(t,q.o,q.c,q.cu,q.id)}
+ if(d.act==='login'){const A=window.TN_AUTH;if(!A)return;return modal(`<div class="lgm"><div class="logo lg"><i>${ic('pl',22)}</i></div><h3>여행 노트 시작하기</h3><p class="mut">로그인하면 여행을 여러 기기에서 이어서 보고, 친구와 함께 고칠 수 있어요.</p>
+  <button class="btn kko" data-act="auth-kakao"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 3C6.5 3 2 6.6 2 11c0 2.8 1.8 5.3 4.6 6.7l-1 3.7c-.1.4.3.7.6.5l4.3-2.9c.5.1 1 .1 1.5.1 5.5 0 10-3.6 10-8S17.5 3 12 3z"/></svg>카카오로 계속하기</button>
+  <button class="btn ggl" data-act="auth-google"><svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>Google로 계속하기</button>
+  <p class="note">지금은 로그인해도 여행 데이터는 이 기기에 저장돼요. 다음 단계에서 서버에 저장하도록 바꿀 예정이에요.</p><div class="mf"><button class="btn" data-act="close">나중에</button></div></div>`)}
+ if(d.act==='auth-kakao'||d.act==='auth-google'){const A=window.TN_AUTH;if(!A)return;b.disabled=true;b.textContent='이동하는 중…';A.signIn(d.act.slice(5)).catch(err=>{toast('로그인을 시작하지 못했어요: '+(err.message||err));b.disabled=false});return}
+ if(d.act==='logout'){window.TN_AUTH?.signOut().then(()=>{toast('로그아웃했어요')});return}
  if(d.route)return routeModal(t,d.route);
  if(d.fxc){S.fxc=d.fxc;S.ks=1;return render()}
  if(d.fxr){S.fxr=d.fxr;S.ks=1;return render()}

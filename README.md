@@ -25,12 +25,18 @@ travel-note/
 ├── index.html      # 화면 뼈대
 ├── css/
 │   └── style.css   # 모든 스타일
-└── js/
-    ├── data.js     # 나라·도시·공항·시간대·추천 장소 같은 정적 데이터
-    └── app.js      # 화면 그리기와 모든 동작
+├── js/
+│   ├── data.js     # 나라·도시·공항·시간대·추천 장소 같은 정적 데이터
+│   ├── app.js      # 화면 그리기와 모든 동작
+│   ├── config.js   # Supabase 주소와 Publishable key (비어 있으면 로그인 없이 동작)
+│   └── auth.js     # 카카오·Google 로그인
+└── supabase/
+    └── schema.sql  # 데이터베이스 표·권한 설계 (Supabase SQL Editor에서 실행)
 ```
 
-`data.js`를 먼저, `app.js`를 나중에 불러와야 해요. 빌드 도구 없이 그대로 동작해요.
+`data.js` → `app.js` → Supabase 라이브러리 → `config.js` → `auth.js` 순서로 불러와요. 빌드 도구 없이 그대로 동작해요.
+
+> `config.js`에는 **Publishable key**(`sb_publishable_…`)만 넣어요. 공개돼도 괜찮은 키예요. **Secret key는 절대 코드에 넣지 마세요.**
 
 ## 실행해 보기
 
@@ -61,9 +67,10 @@ travel-note/
 
 ## 앞으로 할 일
 
-1. GitHub에 올리고 무료 호스팅으로 배포 ← 지금 단계
-2. 백엔드 방식 정하기 (직접 만들기 / Supabase 같은 서비스)
-3. 로그인 (카카오 · 구글)
+1. GitHub에 올리고 무료 호스팅으로 배포 ✅
+2. 백엔드 방식 정하기 → Supabase + 직접 만드는 서버 함수 ✅
+2-1. 데이터베이스 설계 (`supabase/schema.sql`) ✅
+3. 로그인 (카카오 · 구글) ← 지금 단계
 4. 여행 데이터를 서버 데이터베이스로 옮기기
 5. 진짜 공유·초대 기능
 6. 외부 API 연결: 환율 → 날씨 → 구글 지도·장소

@@ -74,7 +74,7 @@ const seed=()=>({me:{...ME},set:{unit:'C',lang:'ko',theme:'system',n1:true,n2:tr
 ]});
 let D;try{D=JSON.parse(localStorage.getItem('tripnote-v4'))}catch(e){}
 if(!D||!Array.isArray(D.trips))D=seed();
-const save=()=>{try{localStorage.setItem('tripnote-v4',JSON.stringify(D))}catch(e){}};
+const save=()=>{try{localStorage.setItem('tripnote-v4',JSON.stringify(D))}catch(e){}if(typeof window.TN_onSave==='function')window.TN_onSave(D)};
 const S={view:'trip',id:'jp26',sec:'',sort:'price',mob:matchMedia('(max-width:820px)').matches,hide:new Set(),pick:null,tts:null,focus:'',bc:'KRW',nf:{t:'',dest:null,s:addD(TODAY,30),e:addD(TODAY,34)}};
 const T=()=>D.trips.find(t=>t.id===S.id);
 let moved=0;D.trips.forEach(t=>{if(t.status==='plan'&&t.end<TODAY&&!t.keep){t.status='done';t.rate=t.rate||0;t.pics=t.pics||[];moved++}});
@@ -130,6 +130,7 @@ document.addEventListener('pointermove',e=>{if(!LD)return;const c=LD.el;LD.y=e.c
  if(!LD.as){const tick=()=>{if(!LD)return;const v=LD.sc;if(LD.y<90)v.scrollTop-=10;else if(LD.y>innerHeight-70)v.scrollTop+=10;LD.as=requestAnimationFrame(tick)};LD.as=requestAnimationFrame(tick)}});
 const ldEnd=()=>{if(!LD)return;const c=LD.el;cancelAnimationFrame(LD.as);c.classList.remove('drag');c.style.transform='';document.body.classList.remove('ldrag');const keys=[...document.querySelectorAll('#cgrid .card')].map(x=>x.dataset.ck);LD=null;saveCardOrd(keys);S.ks=1;render()};
 document.addEventListener('pointerup',ldEnd);document.addEventListener('pointercancel',ldEnd);
+window.TN_APP={data:()=>D,commit(fn){fn(D,S);if(S.view==='trip'&&!D.trips.some(t=>t.id===S.id))S.view='new';save();S.ks=1;render()},modal:h=>modal(h),close:()=>closeM(),toast:(m,a,f)=>toast(m,a,f),esc,ic};
 window.TN_onAuth=u=>{S.user=u||null;if(u){D.me={...D.me,name:u.name||D.me.name,email:u.email||D.me.email};save();if($('#ov').classList.contains('on')&&$('#md .lgm'))closeM()}S.ks=1;render()};
 let RP=[];
 function drawRoute(){const s=$('#rsv');if(!s)return;const pts=RP;const W=s.clientWidth,H=s.clientHeight;if(!W)return;const m=W<520?26:56,y=H-56;
@@ -825,9 +826,9 @@ document.addEventListener('click',e=>{
  if(d.act==='ovback'){const q=S.pend;if(!q)return closeM();return evForm(q.id?{...q.o,id:q.id}:{...q.o,cost:q.c||'',cur:q.cu},!q.id)}
  if(d.act==='ovok'){const q=S.pend;if(!q)return closeM();return saveEv(t,q.o,q.c,q.cu,q.id)}
  if(d.act==='login'){const A=window.TN_AUTH;if(!A)return;return modal(`<div class="lgm"><div class="logo lg"><i>${ic('pl',22)}</i></div><h3>여행 노트 시작하기</h3><p class="mut">로그인하면 여행을 여러 기기에서 이어서 보고, 친구와 함께 고칠 수 있어요.</p>
-  <button class="btn kko" data-act="auth-kakao"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 3C6.5 3 2 6.6 2 11c0 2.8 1.8 5.3 4.6 6.7l-1 3.7c-.1.4.3.7.6.5l4.3-2.9c.5.1 1 .1 1.5.1 5.5 0 10-3.6 10-8S17.5 3 12 3z"/></svg>카카오로 계속하기</button>
-  <button class="btn ggl" data-act="auth-google"><svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>Google로 계속하기</button>
-  <p class="note">지금은 로그인해도 여행 데이터는 이 기기에 저장돼요. 다음 단계에서 서버에 저장하도록 바꿀 예정이에요.</p><div class="mf"><button class="btn" data-act="close">나중에</button></div></div>`)}
+  ${(A.providers||['kakao','google']).includes('kakao')?`<button class="btn kko" data-act="auth-kakao"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 3C6.5 3 2 6.6 2 11c0 2.8 1.8 5.3 4.6 6.7l-1 3.7c-.1.4.3.7.6.5l4.3-2.9c.5.1 1 .1 1.5.1 5.5 0 10-3.6 10-8S17.5 3 12 3z"/></svg>카카오로 계속하기</button>`:''}
+  ${(A.providers||['kakao','google']).includes('google')?`<button class="btn ggl" data-act="auth-google"><svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>Google로 계속하기</button>`:''}
+  <p class="note">로그인하면 여행 날짜·도시 같은 기본 정보가 계정에 저장돼요. 일정·경비 등은 다음 단계에서 차례로 옮겨요.</p><div class="mf"><button class="btn" data-act="close">나중에</button></div></div>`)}
  if(d.act==='auth-kakao'||d.act==='auth-google'){const A=window.TN_AUTH;if(!A)return;b.disabled=true;b.textContent='이동하는 중…';A.signIn(d.act.slice(5)).catch(err=>{toast('로그인을 시작하지 못했어요: '+(err.message||err));b.disabled=false});return}
  if(d.act==='logout'){window.TN_AUTH?.signOut().then(()=>{toast('로그아웃했어요')});return}
  if(d.route)return routeModal(t,d.route);

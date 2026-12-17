@@ -1,12 +1,15 @@
 /* 여행 노트 — 서버 저장 (1단계: 여행 기본 정보와 도시)
  *
+ * 저장하는 것: 여행 기본 정보 · 도시 (1단계), 일정 · 일정 분류 (2단계)
+ *
  * 무엇을 하나요?
  *  - 로그인하면 내 계정의 여행 목록을 Supabase에서 불러와 이 기기의 데이터와 합쳐요.
  *  - 여행을 만들거나 고치면 1초쯤 뒤에 바뀐 여행만 서버에 저장해요.
  *  - 이 기기에만 있던 여행은 처음 로그인할 때 "계정에 올릴까요?" 하고 물어봐요.
  *  - 저장 상태(저장 중 / 저장됨 / 실패)를 위쪽 막대에 작게 보여 줘요.
  *
- * 아직 이 기기에만 저장되는 것: 일정, 경비, 준비물, 기록, 사진, 멤버 (다음 단계에서 옮겨요)
+ * 아직 이 기기에만 저장되는 것: 경비, 준비물, 기록, 사진, 멤버 (다음 단계에서 옮겨요)
+ * 항공권·숙소 기록으로 자동으로 생기는 일정은 저장하지 않고, 각 기기에서 다시 만들어요.
  *
  * 앱(app.js)과 주고받는 것
  *  - window.TN_APP.data()      : 앱의 전체 데이터(D)
@@ -36,7 +39,15 @@
   // ---------- 마지막으로 맞춘 상태 기록 (사용자별) ----------
   function loadMeta() { try { return JSON.parse(localStorage.getItem(META_KEY)) || {}; } catch (e) { return {}; } }
   function saveMeta(m) { try { localStorage.setItem(META_KEY, JSON.stringify(m)); } catch (e) {} }
-  function known() { const m = loadMeta(); return (m[uid] = m[uid] || {}), m; }   // m[uid] = { sid: hash }
+  function known() {
+    const m = loadMeta();
+    m[uid] = m[uid] || {};              // 여행:  { 여행 sid: hash }
+    m[uid + ':ev'] = m[uid + ':ev'] || {};   // 일정:  { 일정 sid: [여행 sid, hash] }
+    m[uid + ':cat'] = m[uid + ':cat'] || {}; // 분류:  { 여행 sid: hash }
+    return m;
+  }
+  const newId = () => (crypto.randomUUID ? crypto.randomUUID()
+    : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16); }));
 
   // ---------- 앱 데이터 ↔ 데이터베이스 행 ----------
   const COVER = { auto: 'auto', custom: 'pick', none: 'default' };
@@ -68,6 +79,35 @@
     }));
   }
   const hashOf = t => JSON.stringify([tripRow(t), stopRows(t, '')]);
+
+  // 일정: 직접 만든 것만 (auto 일정은 항공권·숙소 기록에서 다시 생겨요)
+  const manual = t => (t.ev || []).filter(e => !e.auto);
+  const hm = v => String(v || '00:00').slice(0, 5);
+  function eventRow(e) {
+    const s = hm(e.s);
+    let en = hm(e.e);
+    if (en <= s) en = s < '23:59' ? '23:59' : s;   // 끝이 시작보다 앞서면 자정까지로
+    return {
+      day: e.d, start_time: s, end_time: en,
+      title: String(e.title || '제목 없는 일정').slice(0, 200),
+      category: e.cat || 'etc', location: e.loc || '', arrival_location: e.loc2 || null,
+      memo: e.memo || '', link: e.link || null, spot_key: e.sp || null, is_auto: false
+    };
+  }
+  const evHash = e => JSON.stringify(eventRow(e));
+  function applyEvent(e, r) {
+    Object.assign(e, {
+      sid: r.id, d: r.day, s: hm(r.start_time), e: hm(r.end_time), title: r.title, cat: r.category,
+      loc: r.location || '', memo: r.memo || ''
+    });
+    if (r.arrival_location) e.loc2 = r.arrival_location; else delete e.loc2;
+    if (r.link) e.link = r.link; else delete e.link;
+    if (r.spot_key) e.sp = r.spot_key; else delete e.sp;
+    return e;
+  }
+  const localId = () => Math.random().toString(36).slice(2, 9);
+  const catRows = (t, sid) => (t.cats || []).map(c => ({ trip_id: sid, key: c.k, name: c.n, color: c.c || '#16808f' }));
+  const catHash = t => JSON.stringify(catRows(t, ''));
 
   // 서버 행 → 앱 여행 (이 기기에만 있는 일정·경비 등은 그대로 둬요)
   function applyRow(t, r) {
@@ -111,9 +151,9 @@
 
   // ---------- 서버에서 불러와 합치기 ----------
   async function pull() {
-    const { data, error } = await sb().from('trips').select('*, trip_stops(*)').order('start_date');
+    const { data, error } = await sb().from('trips').select('*, trip_stops(*), events(*), event_categories(*)').order('start_date');
     if (error) throw error;
-    const m = known(), k = m[uid];
+    const m = known(), k = m[uid], ke = m[uid + ':ev'], kc = m[uid + ':cat'];
     const serverIds = new Set(data.map(r => r.id));
     app().commit(D => {
       const me = D.me || {};
@@ -126,28 +166,111 @@
         if (untouched) { applyRow(t, r); k[r.id] = hashOf(t); }
         t.acct = uid;
       }
+      // 일정 · 분류 합치기
+      for (const r of data) {
+        const t = D.trips.find(x => x.sid === r.id);
+        if (t) mergeEvents(t, r, ke, kc);
+      }
       // 다른 기기에서 지운 여행: 이 기기에서 고친 게 없으면 지우고, 고친 게 있으면 새 여행으로 다시 올려요
       D.trips = D.trips.filter(t => {
         if (t.acct !== uid || !t.sid || serverIds.has(t.sid)) return true;
         const untouched = k[t.sid] === hashOf(t);
-        delete k[t.sid];
+        forgetTrip(m, t.sid);
         if (untouched) return false;
         delete t.sid;
+        manual(t).forEach(e => delete e.sid);   // 일정도 새로 올려요
         return true;
       });
     });
     saveMeta(m);
   }
 
+  function mergeEvents(t, r, ke, kc) {
+    t.ev = t.ev || [];
+    const srv = r.events || [], ids = new Set(srv.map(x => x.id));
+    for (const x of srv) {
+      const e = t.ev.find(y => y.sid === x.id);
+      if (!e) { t.ev.push(applyEvent({ id: localId() }, x)); ke[x.id] = [r.id, evHash(t.ev[t.ev.length - 1])]; continue; }
+      const prev = ke[x.id];
+      if (!prev || prev[1] === evHash(e)) { applyEvent(e, x); ke[x.id] = [r.id, evHash(e)]; }   // 이 기기에서 안 고쳤으면 서버 것으로
+    }
+    // 다른 기기에서 지운 일정: 이 기기에서 안 고쳤으면 지우고, 고쳤으면 새로 올려요
+    t.ev = t.ev.filter(e => {
+      if (e.auto || !e.sid || ids.has(e.sid)) return true;
+      const prev = ke[e.sid];
+      delete ke[e.sid];
+      if (prev && prev[1] === evHash(e)) return false;
+      delete e.sid;
+      return true;
+    });
+    // 일정 분류
+    const sc = (r.event_categories || []).map(c => ({ k: c.key, n: c.name, c: c.color }));
+    if (kc[r.id] === undefined || kc[r.id] === catHash(t)) { t.cats = sc; kc[r.id] = catHash(t); }
+  }
+
+  function forgetTrip(m, sid) {
+    delete m[uid][sid];
+    delete m[uid + ':cat'][sid];
+    const ke = m[uid + ':ev'];
+    for (const id of Object.keys(ke)) if (ke[id][0] === sid) delete ke[id];
+  }
+
+  async function pushEvents(t, m) {
+    const ke = m[uid + ':ev'], kc = m[uid + ':cat'];
+    const list = manual(t);
+    // 새 일정·고친 일정을 한 번에 (서버 id는 기기에서 미리 만들어 붙여요)
+    const up = [];
+    for (const e of list) {
+      if (!e.sid) e.sid = newId();
+      const h = evHash(e), prev = ke[e.sid];
+      if (!prev || prev[1] !== h) up.push({ id: e.sid, trip_id: t.sid, ...eventRow(e) });
+    }
+    if (up.length) {
+      for (let i = 0; i < up.length; i += 200) {
+        const r = await sb().from('events').upsert(up.slice(i, i + 200));
+        if (r.error) throw r.error;
+      }
+      for (const e of list) ke[e.sid] = [t.sid, evHash(e)];
+      saveMeta(m);
+    }
+    // 이 기기에서 지운 일정
+    const alive = new Set(list.map(e => e.sid));
+    const gone = Object.keys(ke).filter(id => ke[id][0] === t.sid && !alive.has(id));
+    if (gone.length) {
+      const r = await sb().from('events').delete().in('id', gone);
+      if (r.error) throw r.error;
+      gone.forEach(id => delete ke[id]);
+      saveMeta(m);
+    }
+    // 일정 분류: 바뀌었으면 통째로 바꿔요 (몇 개 안 돼요)
+    const ch = catHash(t);
+    if (kc[t.sid] !== ch) {
+      const del = await sb().from('event_categories').delete().eq('trip_id', t.sid);
+      if (del.error) throw del.error;
+      const rows = catRows(t, t.sid);
+      if (rows.length) { const ins = await sb().from('event_categories').insert(rows); if (ins.error) throw ins.error; }
+      kc[t.sid] = ch;
+      saveMeta(m);
+    }
+  }
+
   // ---------- 바뀐 것만 서버에 저장 ----------
   async function push() {
     const D = app().data(), m = known(), k = m[uid];
     const mine = D.trips.filter(t => t.acct === uid);
+    // 0) 여행을 복사해서 서버 id까지 같이 복사된 경우: 두 번째부터는 새 여행·새 일정으로 올려요
+    const seenT = new Set(), seenE = new Set();
+    for (const t of mine) {
+      if (t.sid && seenT.has(t.sid)) { delete t.sid; manual(t).forEach(e => delete e.sid); }
+      if (t.sid) seenT.add(t.sid);
+      for (const e of manual(t)) { if (e.sid && seenE.has(e.sid)) delete e.sid; if (e.sid) seenE.add(e.sid); }
+    }
     // 1) 새 여행 · 고친 여행
     for (const t of mine) {
       const h = hashOf(t);
-      if (t.sid && k[t.sid] === h) continue;
+      if (t.sid && k[t.sid] === h) { await pushEvents(t, m); continue; }
       if (!t.sid) {
+        manual(t).forEach(e => delete e.sid);
         const { data, error } = await sb().from('trips').insert({ ...tripRow(t), owner_id: uid }).select('id').single();
         if (error) throw error;
         t.sid = data.id;
@@ -158,13 +281,15 @@
         if (up.error) throw up.error;
         if (!up.data || !up.data.length) {
           // 서버에서 이미 지워졌거나 권한이 없어요 → 새 여행으로 다시 올려요
-          delete k[t.sid]; delete t.sid;
+          forgetTrip(m, t.sid); delete t.sid;
+          manual(t).forEach(e => delete e.sid);
           const { data, error } = await sb().from('trips').insert({ ...tripRow(t), owner_id: uid }).select('id').single();
           if (error) throw error;
           t.sid = data.id;
           const st = await sb().from('trip_stops').insert(stopRows(t, t.sid));
           if (st.error) throw st.error;
           k[t.sid] = h; saveMeta(m);
+          await pushEvents(t, m);
           continue;
         }
         const prev = k[t.sid] ? JSON.parse(k[t.sid])[1] : null;
@@ -177,6 +302,7 @@
       }
       k[t.sid] = h;
       saveMeta(m);
+      await pushEvents(t, m);
     }
     // 2) 이 기기에서 지운 여행
     const alive = new Set(mine.map(t => t.sid).filter(Boolean));
@@ -189,7 +315,7 @@
         const out = await sb().from('trip_members').delete().eq('trip_id', sid).eq('user_id', uid);
         if (out.error) throw out.error;
       }
-      delete k[sid];
+      forgetTrip(m, sid);
       saveMeta(m);
     }
     // 새로 받은 서버 id(sid)를 이 기기 데이터에도 남겨요
@@ -240,7 +366,7 @@
     const A = app(), esc = A.esc;
     return new Promise(resolve => {
       A.modal(`<h3>이 기기의 여행을 계정에 올릴까요?</h3>
-        <p class="mut" style="font-size:14.5px">올린 여행은 다른 기기에서 로그인해도 보여요. 지금은 여행 날짜·도시 같은 기본 정보만 올라가고, 일정·경비 등은 이 기기에 그대로 남아요.</p>
+        <p class="mut" style="font-size:14.5px">올린 여행은 다른 기기에서 로그인해도 보여요. 지금은 여행 날짜·도시와 일정표가 올라가고, 경비·준비물·기록은 이 기기에 그대로 남아요.</p>
         <div class="uplist">${cand.map(t => { const ex = SAMPLE.has(t.id); return `<label><input type="checkbox" name="upl" value="${esc(t.id)}" ${ex ? '' : 'checked'}><span>${esc(t.title)}${ex ? ' <span class="chip">예시</span>' : ''}</span><small>${esc(t.start)} – ${esc(t.end)}</small></label>`; }).join('')}</div>
         <p class="note">예시 여행은 기본으로 체크를 꺼 두었어요. 체크를 끈 여행은 이 기기에만 남고, 나중에 <b>설정 → 데이터 → 계정에 올리기</b>에서 언제든 올릴 수 있어요.</p>
         <div class="mf"><button class="btn" id="uplNo">이 기기에만 두기</button><button class="btn ac" id="uplYes">선택한 여행 올리기</button></div>`);

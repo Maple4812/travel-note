@@ -32,7 +32,9 @@ travel-note/
 │   ├── auth.js     # 카카오·Google 로그인
 │   └── sync.js     # 서버 저장 (여행 기본 정보 · 도시 · 일정)
 └── supabase/
-    └── schema.sql  # 데이터베이스 표·권한 설계 (Supabase SQL Editor에서 실행)
+    ├── README.md   # 마이그레이션 규칙과 적용 기록
+    ├── config.toml # Supabase CLI 설정 (나중에 CLI를 쓸 때)
+    └── migrations/ # 데이터베이스 변경 기록 (날짜 순서로 적용)
 ```
 
 `data.js` → `app.js` → Supabase 라이브러리 → `config.js` → `auth.js` → `sync.js` 순서로 불러와요. 빌드 도구 없이 그대로 동작해요.
@@ -70,7 +72,8 @@ travel-note/
 
 1. GitHub에 올리고 무료 호스팅으로 배포 ✅
 2. 백엔드 방식 정하기 → Supabase + 직접 만드는 서버 함수 ✅
-2-1. 데이터베이스 설계 (`supabase/schema.sql`) ✅
+2-1. 데이터베이스 설계 (`supabase/migrations/`) ✅
+2-2. Supabase 커넥터 연결 — Claude가 마이그레이션을 직접 적용 ✅
 3. 로그인: Google ✅ / 카카오는 비즈 앱 전환 후
 4. 여행 데이터를 서버로 옮기기
    - 4-1. 여행 기본 정보 · 도시 ✅

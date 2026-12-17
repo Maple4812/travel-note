@@ -1,0 +1,16 @@
+# 여행 노트 — Supabase CLI 설정
+#
+# 지금은 Supabase CLI를 쓰지 않고, Claude가 Supabase 커넥터로 마이그레이션을 적용해요.
+# 나중에 내 컴퓨터에서 CLI를 쓰게 되면 이 폴더에서 `npx supabase link --project-ref rwarstylabgwavdvxsqn`으로 연결해요.
+#
+# ⚠️ 로그인 설정(사이트 주소, Google·카카오)은 아직 Supabase 대시보드에서 관리해요.
+#    여기에 [auth] 설정을 채우기 전에는 `supabase config push`를 실행하지 마세요.
+#    비어 있는 값으로 대시보드 설정을 덮어쓸 수 있어요.
+
+project_id = "travel-note"
+
+[api]
+schemas = ["public"]
+
+[db]
+major_version = 17

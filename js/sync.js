@@ -12,7 +12,9 @@
  * 이 기기에만 두는 것: 여행 문서(여권 사본 등). 민감한 파일이라 일부러 서버에 올리지 않아요.
  * 사진은 Supabase Storage의 'trip-photos' 버킷에 "여행 서버 id/사진이름.jpg"로 올리고,
  * 표에는 사진이름만 적어요. 사진이름은 사진 내용으로 만들어서 같은 사진은 한 번만 올라가요.
- * 멤버는 '경비를 나눌 동행 이름'으로 저장해요. 진짜 초대(친구가 로그인해서 들어오기)는 나중 단계예요.
+ * 멤버: 이름만 있는 동행(경비 나누기용)과, 초대를 수락하고 로그인해서 함께 쓰는 친구가 있어요.
+ *   - 받은 초대는 로그인할 때 창으로 보여 주고(수락/거절), 공유 링크(?join=…)로도 들어올 수 있어요.
+ *   - 뷰어로 공유받은 여행은 서버에 저장하지 않고, 불러올 때 서버 내용으로 되돌려요.
  * 항공권·숙소 기록으로 자동으로 생기는 일정은 저장하지 않고, 각 기기에서 다시 만들어요.
  *
  * 앱(app.js)과 주고받는 것
@@ -175,7 +177,7 @@
   }
   const memHash = x => JSON.stringify(memberRow(x));
   function applyMember(x, r) {
-    return Object.assign(x, { sid: r.id, name: r.display_name || '', email: r.email || '', role: r.role === 'viewer' ? 'viewer' : 'editor', st: r.status === 'pending' ? 'pending' : 'ok' });
+    return Object.assign(x, { sid: r.id, name: r.display_name || '', email: r.email || '', role: r.role === 'owner' ? 'owner' : r.role === 'viewer' ? 'viewer' : 'editor', st: r.status === 'pending' ? 'pending' : 'ok', linked: !!r.user_id });
   }
 
   // 경비: 낸 사람·나눌 사람은 이 기기에서는 멤버 id, 서버에서는 멤버 sid로 바꿔 적어요
@@ -209,7 +211,7 @@
   // 서버 행 → 앱 여행 (이 기기에만 있는 일정·경비 등은 그대로 둬요)
   function applyRow(t, r) {
     Object.assign(t, {
-      sid: r.id, acct: uid,
+      sid: r.id, acct: uid, ltok: r.link_token || '',
       title: r.title, start: r.start_date, end: r.end_date, status: r.status,
       keep: r.keep_planning, access: r.general_access, lrole: r.link_role,
       bud: r.budget_per_person, rate: r.rating || 0, memo: r.memo,
@@ -257,6 +259,11 @@
     const serverIds = new Set(data.map(r => r.id));
     app().commit(D => {
       const me = D.me || {};
+      // 뷰어로 공유받은 여행: 이 기기에서 고친 건 무시하고 서버 내용으로 (저장 권한이 없어요)
+      for (const r of data) {
+        const my = (r.trip_members || []).find(x => x.user_id === uid);
+        if (my && my.role === 'viewer') { const ph = m[uid + ':ph'][r.id]; forgetTrip(m, r.id); if (ph) m[uid + ':ph'][r.id] = ph; }
+      }
       for (const r of data) {
         let t = D.trips.find(x => x.sid === r.id);
         if (!t) { t = blankTrip(r, me); D.trips.push(t); k[r.id] = hashOf(t); continue; }
@@ -269,7 +276,13 @@
       // 일정 · 분류 합치기
       for (const r of data) {
         const t = D.trips.find(x => x.sid === r.id);
-        if (t) { t.own = r.owner_id === uid; mergeEvents(t, r, ke, kc); mergeMembers(t, r, kmm); mergeExpenses(t, r, kx); mergeExtras(t, r, m); }
+        if (t) {
+          t.own = r.owner_id === uid; mergeEvents(t, r, ke, kc); mergeMembers(t, r, kmm); mergeExpenses(t, r, kx); mergeExtras(t, r, m);
+          if (t.role === 'viewer') {   // 서버에 없는 것(이 기기에서 만든 것)은 지워요
+            t.ev = (t.ev || []).filter(e => e.auto || e.sid); t.exp = (t.exp || []).filter(x => x.sid);
+            t.jr = (t.jr || []).filter(j => j.sid); t.members = (t.members || []).filter(x => x.id === 'me' || x.sid);
+          }
+        }
       }
       // 다른 기기에서 지운 여행: 이 기기에서 고친 게 없으면 지우고, 고친 게 있으면 새 여행으로 다시 올려요
       D.trips = D.trips.filter(t => {
@@ -366,7 +379,7 @@
     const mine = srv.find(x => x.user_id === uid);
     let me = t.members.find(x => x.id === 'me');
     if (!me) { me = { id: 'me', email: '', role: 'owner', st: 'ok' }; t.members.unshift(me); }
-    if (mine) me.sid = mine.id;
+    if (mine) { me.sid = mine.id; me.role = mine.role; t.role = mine.role; }
     const rest = srv.filter(x => x.user_id !== uid), ids = new Set(rest.map(x => x.id));
     for (const x of rest) {
       const loc = t.members.find(y => y.sid === x.id);
@@ -629,6 +642,7 @@
     }
     // 1) 새 여행 · 고친 여행
     for (const t of mine) {
+      if (t.role === 'viewer') continue;   // 보기 전용: 저장하지 않아요
       const h = hashOf(t);
       if (t.sid && k[t.sid] === h) { await pushChildren(t, m); continue; }
       if (!t.sid) {
@@ -697,9 +711,14 @@
     clearTimeout(timer);
     timer = setTimeout(run, ms == null ? DELAY : ms);
   }
-  async function run(withPull) {
-    if (!uid || !sb() || !app()) return false;
-    if (running) { again = true; return false; }
+  let current = null;      // 지금 돌고 있는 저장/불러오기
+  function run(withPull) {
+    if (!uid || !sb() || !app()) return Promise.resolve(false);
+    if (running) { again = true; return Promise.resolve(false); }
+    current = runInner(withPull);
+    return current;
+  }
+  async function runInner(withPull) {
     running = true; again = false;
     status('busy', '저장 중…');
     try {
@@ -721,8 +740,12 @@
   }
 
   // 서버에서 불러오기 → (처음이면) 올릴지 묻기 → 저장
-  function full() {
-    return run(true).then(ok => ok ? askUpload().then(() => schedule(0)) : null);
+  async function full() {
+    // 이미 저장 중이면 끝날 때까지 기다렸다가 불러와요 (불러오기를 건너뛰지 않도록)
+    while (running && current) { try { await current; } catch (e) {} }
+    const ok = await run(true);
+    if (ok) { await askUpload(); schedule(0); }
+    return ok;
   }
 
   // ---------- 이 기기에만 있는 여행 올리기 ----------
@@ -755,9 +778,79 @@
     });
   }
 
-  // 설정 화면의 '계정에 올리기' 버튼에서 불러요
+  // ---------- 받은 초대 ----------
+  const shownInv = new Set();
+  const modalOpen = () => document.getElementById('ov') && document.getElementById('ov').classList.contains('on');
+  async function checkInvites(force) {
+    if (!uid) return;
+    const r = await sb().rpc('my_invites');
+    if (r.error) { if (force) app().toast('초대를 불러오지 못했어요: ' + r.error.message); return; }
+    const list = r.data || [];
+    window.TN_SYNC.invites = list;
+    const fresh = list.filter(x => !shownInv.has(x.member_id));
+    if (!force && (!fresh.length || modalOpen())) return;
+    if (!list.length) { app().toast('받은 초대가 없어요'); return; }
+    list.forEach(x => shownInv.add(x.member_id));
+    showInviteModal(list);
+  }
+  function showInviteModal(list) {
+    const A = app(), esc = A.esc, RN = { editor: '편집자', viewer: '뷰어' };
+    A.modal(`<h3>여행 초대가 ${list.length}개 있어요</h3>
+      <p class="mut" style="font-size:14.5px">수락하면 그 여행이 내 여행 목록에 들어오고, 함께 보고 고칠 수 있어요.</p>
+      <div class="invl">${list.map(x => `<div class="inv"><div><b>${esc(x.title)}</b><small>${esc(x.inviter)}님의 초대 · ${esc(String(x.start_date))} – ${esc(String(x.end_date))} · ${RN[x.role] || ''}</small></div>
+        <button class="btn sm" data-inv-no="${esc(x.member_id)}">거절</button><button class="btn sm ac" data-inv-yes="${esc(x.member_id)}">수락</button></div>`).join('')}</div>
+      <div class="mf"><span class="sp"></span><button class="btn" data-act="close">나중에</button></div>`);
+    document.querySelectorAll('[data-inv-yes]').forEach(b => b.onclick = () => answer(b.dataset.invYes, true, b));
+    document.querySelectorAll('[data-inv-no]').forEach(b => b.onclick = () => answer(b.dataset.invNo, false, b));
+  }
+  async function answer(id, yes, btn) {
+    btn.disabled = true;
+    const r = await sb().rpc(yes ? 'accept_invite' : 'decline_invite', { p_member: id });
+    if (r.error) { app().toast((yes ? '수락하지 못했어요: ' : '거절하지 못했어요: ') + r.error.message); btn.disabled = false; return; }
+    const row = btn.closest('.inv'); if (row) row.remove();
+    window.TN_SYNC.invites = (window.TN_SYNC.invites || []).filter(x => x.member_id !== id);
+    if (!document.querySelector('.invl .inv')) app().close();
+    if (yes) { app().toast('여행에 참여했어요'); await full(); openTrip(r.data); }
+    else app().toast('초대를 거절했어요');
+  }
+  function openTrip(sid) {
+    if (!sid) return;
+    app().commit((D, S) => { const t = D.trips.find(x => x.sid === sid); if (t) { S.view = 'trip'; S.id = t.id; S.sec = ''; } });
+  }
+
+  // ---------- 공유 링크로 들어오기 (?join=토큰) ----------
+  const JOIN_KEY = 'tripnote-join';
+  (function readJoin() {
+    try {
+      const u = new URL(location.href), tok = u.searchParams.get('join');
+      if (!tok) return;
+      localStorage.setItem(JOIN_KEY, tok);   // 로그인하러 다녀와도 기억하도록
+      u.searchParams.delete('join');
+      history.replaceState(null, '', u.pathname + u.search + u.hash);
+    } catch (e) {}
+  })();
+  const joinToken = () => { try { return localStorage.getItem(JOIN_KEY); } catch (e) { return null; } };
+  async function doJoin() {
+    const tok = joinToken();
+    if (!tok || !uid) return;
+    try { localStorage.removeItem(JOIN_KEY); } catch (e) {}
+    const r = await sb().rpc('join_by_link', { p_token: tok });
+    if (r.error) { app().toast('공유 링크로 들어가지 못했어요: ' + r.error.message); return; }
+    await full();
+    openTrip(r.data);
+    app().toast('공유받은 여행에 들어왔어요');
+  }
+  function askLoginForJoin() {
+    if (!joinToken() || modalOpen()) return;
+    app().modal(`<h3>여행에 초대받았어요</h3><p class="mut" style="font-size:14.5px">로그인하면 공유받은 여행에 바로 들어갈 수 있어요.</p>
+      <div class="mf"><button class="btn" data-act="close">나중에</button><span class="sp"></span><button class="btn ac" data-act="login">로그인하고 들어가기</button></div>`);
+  }
+
   window.TN_SYNC = {
-    askAgain() { if (!uid) return; askUpload(true).then(() => schedule(0)); }
+    invites: [],
+    askAgain() { if (!uid) return; askUpload(true).then(() => schedule(0)); },
+    showInvites() { checkInvites(true); },
+    joinUrl(t) { return t && t.ltok ? `${location.origin}${location.pathname}?join=${encodeURIComponent(t.ltok)}` : ''; }
   };
 
   // ---------- 앱과 연결 ----------
@@ -774,9 +867,9 @@
     uid = next;
     asked = false;
     pulled = false;
-    if (!uid) { status(null); return; }
+    if (!uid) { status(null); askLoginForJoin(); return; }
     status('busy', '불러오는 중…');
-    full();
+    full().then(doJoin).then(() => checkInvites(false));
   }
 
   // auth.js보다 먼저 또는 나중에 불려도 동작하도록
@@ -784,13 +877,17 @@
     const A = window.TN_AUTH;
     if (!A || !app()) return false;
     const orig = window.TN_onAuth;
-    window.TN_onAuth = function (u) { if (orig) orig(u); onUser(u); };
-    if (A.ready) onUser(A.user);
+    window.TN_onAuth = function (u) { if (orig) orig(u); if (!u && uid === null) askLoginForJoin(); onUser(u); };
+    if (A.ready) { if (A.user) onUser(A.user); else askLoginForJoin(); }
     return true;
   }
   if (!hook()) { document.addEventListener('DOMContentLoaded', hook, { once: true }); }
 
   window.addEventListener('online', () => { if (uid) full(); });
+  // 함께 쓰는 친구가 고친 내용을 1분마다 불러와요 (화면을 보고 있을 때만)
+  setInterval(() => {
+    if (uid && !running && document.visibilityState === 'visible') full().then(() => checkInvites(false));
+  }, 60000);
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible' && uid && !running) full();
   });

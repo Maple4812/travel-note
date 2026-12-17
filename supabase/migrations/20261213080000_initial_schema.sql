@@ -1,8 +1,8 @@
 -- =====================================================================
 -- 여행 노트 — Supabase 데이터베이스 설계 (1차)
 --
--- 사용법: Supabase 대시보드 → SQL Editor → 이 파일 전체를 붙여 넣고 Run.
--- 처음 한 번만 실행하는 파일이에요. 나중에 바꿀 때는 새 파일(마이그레이션)을 만들어요.
+-- 2026-12-13 Supabase SQL Editor에서 처음 실행한 내용이에요. (이미 적용됨)
+-- 앞으로 바꿀 때는 이 파일을 고치지 말고, migrations 폴더에 새 파일을 추가해요.
 --
 -- 설계 원칙
 --   1) 여러 사람이 함께 보고 고치는 것(일정, 경비, 준비물, 기록)은 각각 표로 나눠요.
@@ -384,19 +384,3 @@ revoke all on function public.accept_invite(uuid) from public;
 revoke all on function public.join_by_link(text) from public;
 grant execute on function public.accept_invite(uuid) to authenticated;
 grant execute on function public.join_by_link(text) to authenticated;
-
-
--- =====================================================================
--- 12. 앱에서 표를 쓸 수 있게 허락 (GRANT)
---     2026년 5월 30일 이후 만든 프로젝트는 표를 앱에 자동으로 열어 주지 않아요.
---     실제로 어떤 행을 볼 수 있는지는 위의 RLS 정책이 막아 줘요.
--- =====================================================================
-grant usage on schema public to authenticated;
-grant select, insert, update, delete on
-  public.profiles, public.trips, public.trip_members, public.trip_stops,
-  public.event_categories, public.events, public.expenses, public.expense_splits,
-  public.packing_items, public.journal_entries, public.trip_photos
-to authenticated;
-grant execute on function
-  public.trip_role(uuid), public.can_view(uuid), public.can_edit(uuid), public.shares_trip(uuid)
-to authenticated;

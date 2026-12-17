@@ -11,7 +11,7 @@
 --   schema.sql의 RLS 정책(여행 멤버만 보기 등)이 그대로 막아 줘요.
 --   로그인하지 않은 사용자(anon)에게는 아무것도 열지 않아요.
 --
--- 사용법: Supabase → SQL Editor → 이 파일 전체를 붙여 넣고 Run (여러 번 실행해도 괜찮아요)
+-- 2026-12-13 Supabase SQL Editor에서 실행한 내용이에요. (이미 적용됨)
 -- =====================================================================
 
 grant usage on schema public to authenticated;

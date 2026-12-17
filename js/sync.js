@@ -1,6 +1,6 @@
 /* 여행 노트 — 서버 저장 (1단계: 여행 기본 정보와 도시)
  *
- * 저장하는 것: 여행 기본 정보 · 도시 (1단계), 일정 · 일정 분류 (2단계)
+ * 저장하는 것: 여행 기본 정보 · 도시 (1단계), 일정 · 일정 분류 (2단계), 멤버 · 경비 · N빵 (3단계)
  *
  * 무엇을 하나요?
  *  - 로그인하면 내 계정의 여행 목록을 Supabase에서 불러와 이 기기의 데이터와 합쳐요.
@@ -8,7 +8,8 @@
  *  - 이 기기에만 있던 여행은 처음 로그인할 때 "계정에 올릴까요?" 하고 물어봐요.
  *  - 저장 상태(저장 중 / 저장됨 / 실패)를 위쪽 막대에 작게 보여 줘요.
  *
- * 아직 이 기기에만 저장되는 것: 경비, 준비물, 기록, 사진, 멤버 (다음 단계에서 옮겨요)
+ * 아직 이 기기에만 저장되는 것: 준비물, 기록, 사진 (다음 단계에서 옮겨요)
+ * 멤버는 '경비를 나눌 동행 이름'으로 저장해요. 진짜 초대(친구가 로그인해서 들어오기)는 나중 단계예요.
  * 항공권·숙소 기록으로 자동으로 생기는 일정은 저장하지 않고, 각 기기에서 다시 만들어요.
  *
  * 앱(app.js)과 주고받는 것
@@ -44,6 +45,8 @@
     m[uid] = m[uid] || {};              // 여행:  { 여행 sid: hash }
     m[uid + ':ev'] = m[uid + ':ev'] || {};   // 일정:  { 일정 sid: [여행 sid, hash] }
     m[uid + ':cat'] = m[uid + ':cat'] || {}; // 분류:  { 여행 sid: hash }
+    m[uid + ':mem'] = m[uid + ':mem'] || {}; // 멤버:  { 멤버 sid: [여행 sid, hash] }
+    m[uid + ':exp'] = m[uid + ':exp'] || {}; // 경비:  { 경비 sid: [여행 sid, hash] }
     return m;
   }
   const newId = () => (crypto.randomUUID ? crypto.randomUUID()
@@ -109,6 +112,49 @@
   const catRows = (t, sid) => (t.cats || []).map(c => ({ trip_id: sid, key: c.k, name: c.n, color: c.c || '#16808f' }));
   const catHash = t => JSON.stringify(catRows(t, ''));
 
+  // 멤버: 나('me')는 여행을 만들 때 서버가 자동으로 만든 owner 행과 짝지어요. 나머지는 동행 이름이에요.
+  const others = t => (t.members || []).filter(x => x.id !== 'me');
+  function memberRow(x) {
+    return {
+      display_name: String(x.name || '').slice(0, 60),
+      email: x.email ? String(x.email).trim().toLowerCase() : null,
+      role: x.role === 'viewer' ? 'viewer' : 'editor',
+      status: x.st === 'pending' ? 'pending' : 'accepted'
+    };
+  }
+  const memHash = x => JSON.stringify(memberRow(x));
+  function applyMember(x, r) {
+    return Object.assign(x, { sid: r.id, name: r.display_name || '', email: r.email || '', role: r.role === 'viewer' ? 'viewer' : 'editor', st: r.status === 'pending' ? 'pending' : 'ok' });
+  }
+
+  // 경비: 낸 사람·나눌 사람은 이 기기에서는 멤버 id, 서버에서는 멤버 sid로 바꿔 적어요
+  function expenseCore(x) {
+    return {
+      title: String(x.x || '이름 없는 경비').slice(0, 200),
+      amount: Math.max(0, Math.round((+x.a || 0) * 100) / 100),
+      currency: String(x.cur || 'KRW').slice(0, 3).toUpperCase(),
+      category: x.cat || '기타',
+      paid_on: x.d || null,                               // 비어 있으면 사전 결제
+      method: x.pm === 'card' || x.pm === 'cash' ? x.pm : null,
+      settled: !!x.done,
+      source: x.src || null
+    };
+  }
+  const expHash = x => JSON.stringify([expenseCore(x), x.payer || null, (x.split || []).slice().sort()]);
+  const memSid = (t, id) => { const mm = (t.members || []).find(y => y.id === id); return mm && mm.sid || null; };
+  const memLocal = (t, sid) => { const mm = (t.members || []).find(y => y.sid === sid); return mm ? mm.id : null; };
+  function applyExpense(t, x, r) {
+    Object.assign(x, {
+      sid: r.id, x: r.title, a: +r.amount, cur: r.currency, cat: r.category, d: r.paid_on || '',
+      payer: memLocal(t, r.payer_id) || 'me',
+      split: (r.expense_splits || []).map(sp => memLocal(t, sp.member_id)).filter(Boolean)
+    });
+    if (r.method) x.pm = r.method; else delete x.pm;
+    if (r.settled) x.done = true; else delete x.done;
+    if (r.source) x.src = r.source; else delete x.src;
+    return x;
+  }
+
   // 서버 행 → 앱 여행 (이 기기에만 있는 일정·경비 등은 그대로 둬요)
   function applyRow(t, r) {
     Object.assign(t, {
@@ -151,9 +197,9 @@
 
   // ---------- 서버에서 불러와 합치기 ----------
   async function pull() {
-    const { data, error } = await sb().from('trips').select('*, trip_stops(*), events(*), event_categories(*)').order('start_date');
+    const { data, error } = await sb().from('trips').select('*, trip_stops(*), events(*), event_categories(*), trip_members(*), expenses(*, expense_splits(*))').order('start_date');
     if (error) throw error;
-    const m = known(), k = m[uid], ke = m[uid + ':ev'], kc = m[uid + ':cat'];
+    const m = known(), k = m[uid], ke = m[uid + ':ev'], kc = m[uid + ':cat'], kmm = m[uid + ':mem'], kx = m[uid + ':exp'];
     const serverIds = new Set(data.map(r => r.id));
     app().commit(D => {
       const me = D.me || {};
@@ -169,7 +215,7 @@
       // 일정 · 분류 합치기
       for (const r of data) {
         const t = D.trips.find(x => x.sid === r.id);
-        if (t) mergeEvents(t, r, ke, kc);
+        if (t) { t.own = r.owner_id === uid; mergeEvents(t, r, ke, kc); mergeMembers(t, r, kmm); mergeExpenses(t, r, kx); }
       }
       // 다른 기기에서 지운 여행: 이 기기에서 고친 게 없으면 지우고, 고친 게 있으면 새 여행으로 다시 올려요
       D.trips = D.trips.filter(t => {
@@ -178,7 +224,7 @@
         forgetTrip(m, t.sid);
         if (untouched) return false;
         delete t.sid;
-        manual(t).forEach(e => delete e.sid);   // 일정도 새로 올려요
+        clearChildSids(t);   // 일정·멤버·경비도 새로 올려요
         return true;
       });
     });
@@ -208,11 +254,148 @@
     if (kc[r.id] === undefined || kc[r.id] === catHash(t)) { t.cats = sc; kc[r.id] = catHash(t); }
   }
 
+  function mergeMembers(t, r, kmm) {
+    t.members = t.members || [];
+    const srv = r.trip_members || [];
+    const mine = srv.find(x => x.user_id === uid);
+    let me = t.members.find(x => x.id === 'me');
+    if (!me) { me = { id: 'me', email: '', role: 'owner', st: 'ok' }; t.members.unshift(me); }
+    if (mine) me.sid = mine.id;
+    const rest = srv.filter(x => x.user_id !== uid), ids = new Set(rest.map(x => x.id));
+    for (const x of rest) {
+      const loc = t.members.find(y => y.sid === x.id);
+      if (!loc) { const n = applyMember({ id: 'm' + localId() }, x); t.members.push(n); kmm[x.id] = [r.id, memHash(n)]; continue; }
+      const prev = kmm[x.id];
+      if (!prev || prev[1] === memHash(loc)) { applyMember(loc, x); kmm[x.id] = [r.id, memHash(loc)]; }
+    }
+    t.members = t.members.filter(x => {
+      if (x.id === 'me' || !x.sid || ids.has(x.sid)) return true;
+      const prev = kmm[x.sid];
+      delete kmm[x.sid];
+      if (prev && prev[1] === memHash(x)) return false;
+      delete x.sid;
+      return true;
+    });
+  }
+
+  function mergeExpenses(t, r, kx) {
+    t.exp = t.exp || [];
+    const srv = r.expenses || [], ids = new Set(srv.map(x => x.id));
+    for (const x of srv) {
+      let loc = t.exp.find(y => y.sid === x.id);
+      // 항공권·숙소 자동 경비: 이 기기에서 같은 출처로 먼저 만들어졌으면 그것과 짝지어요
+      if (!loc && x.source) { loc = t.exp.find(y => !y.sid && y.src === x.source); if (loc) { applyExpense(t, loc, x); kx[x.id] = [r.id, expHash(loc)]; continue; } }
+      if (!loc) { const n = applyExpense(t, { id: localId() }, x); t.exp.push(n); kx[x.id] = [r.id, expHash(n)]; continue; }
+      const prev = kx[x.id];
+      if (!prev || prev[1] === expHash(loc)) { applyExpense(t, loc, x); kx[x.id] = [r.id, expHash(loc)]; }
+    }
+    t.exp = t.exp.filter(x => {
+      if (!x.sid || ids.has(x.sid)) return true;
+      const prev = kx[x.sid];
+      delete kx[x.sid];
+      if (prev && prev[1] === expHash(x)) return false;
+      delete x.sid;
+      return true;
+    });
+  }
+
   function forgetTrip(m, sid) {
     delete m[uid][sid];
     delete m[uid + ':cat'][sid];
-    const ke = m[uid + ':ev'];
-    for (const id of Object.keys(ke)) if (ke[id][0] === sid) delete ke[id];
+    for (const key of [':ev', ':mem', ':exp']) {
+      const kk = m[uid + key];
+      for (const id of Object.keys(kk)) if (kk[id][0] === sid) delete kk[id];
+    }
+  }
+
+  async function pushMembers(t, m) {
+    const kmm = m[uid + ':mem'];
+    const me = (t.members || []).find(x => x.id === 'me');
+    if (me && !me.sid) {   // 서버가 만든 내 owner 행의 id를 알아와요
+      const r = await sb().from('trip_members').select('id').eq('trip_id', t.sid).eq('user_id', uid);
+      if (r.error) throw r.error;
+      if (r.data && r.data[0]) me.sid = r.data[0].id;
+    }
+    if (!t.own) return;    // 멤버를 바꾸는 건 여행을 만든 사람만 할 수 있어요
+    const list = others(t);
+    const up = [];
+    for (const x of list) {
+      if (!x.sid) x.sid = newId();
+      const prev = kmm[x.sid];
+      if (!prev || prev[1] !== memHash(x)) up.push({ id: x.sid, trip_id: t.sid, ...memberRow(x) });
+    }
+    if (up.length) {
+      const r = await sb().from('trip_members').upsert(up);
+      if (r.error) throw r.error;
+      for (const x of list) kmm[x.sid] = [t.sid, memHash(x)];
+      saveMeta(m);
+    }
+    const alive = new Set(list.map(x => x.sid));
+    const gone = Object.keys(kmm).filter(id => kmm[id][0] === t.sid && !alive.has(id));
+    if (gone.length) {
+      const r = await sb().from('trip_members').delete().in('id', gone);
+      if (r.error) throw r.error;
+      gone.forEach(id => delete kmm[id]);
+      saveMeta(m);
+    }
+  }
+
+  async function pushExpenses(t, m) {
+    const kx = m[uid + ':exp'];
+    const list = t.exp || [];
+    const changed = [];
+    for (const x of list) {
+      if (!x.sid) x.sid = newId();
+      const prev = kx[x.sid];
+      if (!prev || prev[1] !== expHash(x)) changed.push(x);
+    }
+    // 항공권·숙소 자동 경비를 처음 올릴 때: 다른 기기가 같은 출처로 먼저 올렸으면 그 행을 이어받아요
+    const fresh = changed.filter(x => x.src && !kx[x.sid]);
+    if (fresh.length) {
+      const r = await sb().from('expenses').select('id, source').eq('trip_id', t.sid).in('source', fresh.map(x => x.src));
+      if (r.error) throw r.error;
+      for (const row of r.data || []) { const x = fresh.find(y => y.src === row.source); if (x) x.sid = row.id; }
+    }
+    if (changed.length) {
+      const rows = changed.map(x => ({ id: x.sid, trip_id: t.sid, payer_id: memSid(t, x.payer), ...expenseCore(x) }));
+      for (let i = 0; i < rows.length; i += 200) {
+        const r = await sb().from('expenses').upsert(rows.slice(i, i + 200));
+        if (r.error) throw r.error;
+      }
+      // N빵 대상은 바뀐 경비만 통째로 다시 적어요
+      const ids = changed.map(x => x.sid);
+      const del = await sb().from('expense_splits').delete().in('expense_id', ids);
+      if (del.error) throw del.error;
+      const sp = [];
+      changed.forEach(x => (x.split || []).forEach(id => { const ms = memSid(t, id); if (ms) sp.push({ expense_id: x.sid, member_id: ms }); }));
+      for (let i = 0; i < sp.length; i += 500) {
+        const r = await sb().from('expense_splits').insert(sp.slice(i, i + 500));
+        if (r.error) throw r.error;
+      }
+      changed.forEach(x => kx[x.sid] = [t.sid, expHash(x)]);
+      saveMeta(m);
+    }
+    const alive = new Set(list.map(x => x.sid));
+    const gone = Object.keys(kx).filter(id => kx[id][0] === t.sid && !alive.has(id));
+    if (gone.length) {
+      const r = await sb().from('expenses').delete().in('id', gone);
+      if (r.error) throw r.error;
+      gone.forEach(id => delete kx[id]);
+      saveMeta(m);
+    }
+  }
+
+  // 여행 하나에 딸린 것들을 차례로 저장 (멤버가 먼저 있어야 경비를 연결할 수 있어요)
+  async function pushChildren(t, m) {
+    await pushEvents(t, m);
+    await pushMembers(t, m);
+    await pushExpenses(t, m);
+  }
+
+  function clearChildSids(t) {
+    manual(t).forEach(e => delete e.sid);
+    (t.members || []).forEach(x => delete x.sid);
+    (t.exp || []).forEach(x => delete x.sid);
   }
 
   async function pushEvents(t, m) {
@@ -261,16 +444,17 @@
     // 0) 여행을 복사해서 서버 id까지 같이 복사된 경우: 두 번째부터는 새 여행·새 일정으로 올려요
     const seenT = new Set(), seenE = new Set();
     for (const t of mine) {
-      if (t.sid && seenT.has(t.sid)) { delete t.sid; manual(t).forEach(e => delete e.sid); }
+      if (t.sid && seenT.has(t.sid)) { delete t.sid; clearChildSids(t); }
       if (t.sid) seenT.add(t.sid);
-      for (const e of manual(t)) { if (e.sid && seenE.has(e.sid)) delete e.sid; if (e.sid) seenE.add(e.sid); }
+      for (const e of [...manual(t), ...others(t), ...(t.exp || [])]) { if (e.sid && seenE.has(e.sid)) delete e.sid; if (e.sid) seenE.add(e.sid); }
     }
     // 1) 새 여행 · 고친 여행
     for (const t of mine) {
       const h = hashOf(t);
-      if (t.sid && k[t.sid] === h) { await pushEvents(t, m); continue; }
+      if (t.sid && k[t.sid] === h) { await pushChildren(t, m); continue; }
       if (!t.sid) {
-        manual(t).forEach(e => delete e.sid);
+        clearChildSids(t);
+        t.own = true;
         const { data, error } = await sb().from('trips').insert({ ...tripRow(t), owner_id: uid }).select('id').single();
         if (error) throw error;
         t.sid = data.id;
@@ -282,14 +466,15 @@
         if (!up.data || !up.data.length) {
           // 서버에서 이미 지워졌거나 권한이 없어요 → 새 여행으로 다시 올려요
           forgetTrip(m, t.sid); delete t.sid;
-          manual(t).forEach(e => delete e.sid);
+          clearChildSids(t);
           const { data, error } = await sb().from('trips').insert({ ...tripRow(t), owner_id: uid }).select('id').single();
           if (error) throw error;
           t.sid = data.id;
           const st = await sb().from('trip_stops').insert(stopRows(t, t.sid));
           if (st.error) throw st.error;
+          t.own = true;
           k[t.sid] = h; saveMeta(m);
-          await pushEvents(t, m);
+          await pushChildren(t, m);
           continue;
         }
         const prev = k[t.sid] ? JSON.parse(k[t.sid])[1] : null;
@@ -302,7 +487,7 @@
       }
       k[t.sid] = h;
       saveMeta(m);
-      await pushEvents(t, m);
+      await pushChildren(t, m);
     }
     // 2) 이 기기에서 지운 여행
     const alive = new Set(mine.map(t => t.sid).filter(Boolean));
@@ -366,7 +551,7 @@
     const A = app(), esc = A.esc;
     return new Promise(resolve => {
       A.modal(`<h3>이 기기의 여행을 계정에 올릴까요?</h3>
-        <p class="mut" style="font-size:14.5px">올린 여행은 다른 기기에서 로그인해도 보여요. 지금은 여행 날짜·도시와 일정표가 올라가고, 경비·준비물·기록은 이 기기에 그대로 남아요.</p>
+        <p class="mut" style="font-size:14.5px">올린 여행은 다른 기기에서 로그인해도 보여요. 지금은 여행 날짜·도시, 일정표, 경비·정산이 올라가고, 준비물·기록은 이 기기에 그대로 남아요.</p>
         <div class="uplist">${cand.map(t => { const ex = SAMPLE.has(t.id); return `<label><input type="checkbox" name="upl" value="${esc(t.id)}" ${ex ? '' : 'checked'}><span>${esc(t.title)}${ex ? ' <span class="chip">예시</span>' : ''}</span><small>${esc(t.start)} – ${esc(t.end)}</small></label>`; }).join('')}</div>
         <p class="note">예시 여행은 기본으로 체크를 꺼 두었어요. 체크를 끈 여행은 이 기기에만 남고, 나중에 <b>설정 → 데이터 → 계정에 올리기</b>에서 언제든 올릴 수 있어요.</p>
         <div class="mf"><button class="btn" id="uplNo">이 기기에만 두기</button><button class="btn ac" id="uplYes">선택한 여행 올리기</button></div>`);

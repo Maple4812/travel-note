@@ -7,7 +7,7 @@
 | `migrations/20261213080000_initial_schema.sql` | 표 11개, 권한 규칙(RLS), 트리거, 초대·링크 함수 | ✅ 2026-12-13 (SQL Editor) |
 | `migrations/20261213090000_grants.sql` | 로그인한 사용자가 표를 쓸 수 있게 GRANT | ✅ 2026-12-13 (SQL Editor) |
 | `migrations/20261217114348_security_hardening.sql` | 보안 점검 경고 반영 (anon 접근 회수, 함수 권한 정리) | ✅ 2026-12-17 (커넥터, 기록됨) |
-| `migrations/20261217130000_photo_storage.sql` | 사진 저장소 `trip-photos` 버킷과 권한 규칙, 사진 순서 칸 | 승인 후 커넥터로 적용 |
+| `migrations/20261217120740_photo_storage.sql` | 사진 저장소 `trip-photos` 버킷과 권한 규칙, 사진 순서 칸 | ✅ 2026-12-17 (커넥터, 기록됨) |
 
 ## 규칙
 

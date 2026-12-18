@@ -217,7 +217,7 @@
   // 서버 행 → 앱 여행 (이 기기에만 있는 일정·경비 등은 그대로 둬요)
   function applyRow(t, r) {
     Object.assign(t, {
-      sid: r.id, acct: uid, ltok: r.link_token || '',
+      sid: r.id, acct: uid, ltok: r.link_token || '', ptok: r.public_token || '',
       title: r.title, start: r.start_date, end: r.end_date, status: r.status,
       keep: r.keep_planning, access: r.general_access, lrole: r.link_role,
       bud: r.budget_per_person, rate: r.rating || 0, memo: r.memo,
@@ -916,7 +916,17 @@
     },
     askAgain() { if (!uid) return; askUpload(true).then(() => schedule(0)); },
     showInvites() { checkInvites(true); },
-    joinUrl(t) { return t && t.ltok ? `${location.origin}${location.pathname}?join=${encodeURIComponent(t.ltok)}` : ''; }
+    joinUrl(t) { return t && t.ltok ? `${location.origin}${location.pathname}?join=${encodeURIComponent(t.ltok)}` : ''; },
+    // 로그인 없이 보는 공개 보기 페이지 주소
+    viewUrl(t) { return t && t.ptok ? `${location.origin}${location.pathname.replace(/[^/]*$/, '')}view.html?p=${encodeURIComponent(t.ptok)}` : ''; },
+    // 공개 링크 켜기/끄기 (여행을 만든 사람만). 성공하면 새 토큰(끄면 '')을 돌려줘요
+    async setPublic(t, on) {
+      if (!uid || !t || !t.sid) throw new Error('먼저 계정에 올린 여행만 공개할 수 있어요');
+      const r = await sb().rpc('set_public_link', { p_trip: t.sid, p_on: !!on });
+      if (r.error) throw new Error(r.error.message || '공개 설정을 바꾸지 못했어요');
+      t.ptok = r.data || '';
+      return t.ptok;
+    }
   };
 
   // ---------- 앱과 연결 ----------

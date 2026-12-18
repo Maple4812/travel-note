@@ -514,7 +514,7 @@ function detail0(t,k){
   <div><h3 style="font-size:17px;margin:6px 0">${done?'별점':'지금까지의 별점'}</h3><div class="stars">${[1,2,3,4,5].map(x=>`<button class="${x<=(t.rate||0)?'on':''}" data-rate="${x}" aria-label="${x}점">★</button>`).join('')}</div>
   <label style="margin-top:16px">한 줄 요약<textarea id="memo" style="min-height:80px" placeholder="이 여행을 한 줄로 남긴다면?">${esc(t.memo||'')}</textarea></label>
   <div class="sec"><h3>대표 사진</h3><button class="cvmini" data-act="cover"><span class="cvp">${cover(t)}</span><span><b>${t.coverPic?'직접 고른 사진':t.coverMode==='none'?'기본 그림':allPics(t).length?'기록 사진에서 자동':'기본 그림'}</b><small>눌러서 바꾸기</small></span></button></div><div class="sec"><h3>사진</h3><label class="upl">${ic('img')}사진 올리기<input type="file" id="phIn" accept="image/*" multiple></label><div class="ph">${(t.pics||[]).map((p,i)=>`<div><img src="${esc(p)}" alt="여행 사진 ${i+1}"><button class="del" data-dpic="${i}" aria-label="사진 삭제">${ic('x',14)}</button></div>`).join('')}${(t.jr||[]).filter(j=>j.pic).map(j=>`<div><img src="${esc(j.pic)}" alt="일기 사진"></div>`).join('')}</div></div>
-  <div class="sec"><h3>${done?'내 여행 공유하기':'친구에게 공유하기'}</h3><p class="mut">여행 요약과 링크를 보내요.</p><div class="share"><button class="btn" data-share="kakao">카카오톡</button><button class="btn" data-share="insta">인스타그램 DM</button><button class="btn" data-share="mail">메일</button><button class="btn" data-share="link">링크 복사</button></div><p class="note" id="mailt"></p></div>
+  <div class="sec"><h3>${done?'내 여행 공유하기':'친구에게 공유하기'}</h3>${pubBox(t)}<div class="share"><button class="btn" data-share="kakao">카카오톡</button><button class="btn" data-share="insta">인스타그램 DM</button><button class="btn" data-share="mail">메일</button>${link(t)?'<button class="btn" data-share="link">링크 복사</button>':''}</div><p class="note" id="mailt"></p></div>
   ${done?`<div class="sec"><h3>다음 여행</h3><p class="mut">도시와 일정 구성을 그대로 복사해 새 계획을 만들거나, 이 여행을 다시 계획 중으로 되돌릴 수 있어요.</p><div class="share"><button class="btn ac" data-act="replan">이 여행으로 새 계획</button><button class="btn" data-act="unfinish">${ic('undo',16)}계획 중으로 되돌리기</button></div></div>`:''}</div></div>`}
  return h}
 
@@ -827,8 +827,16 @@ function render(){if(S.cp)closePop();side();top();if(LOGIN)setTimeout(gate,0);co
 const ro=new ResizeObserver(()=>drawRoute());ro.observe($('#view'));
 const toast=(m,act,fn)=>{const e=$('#toast');e.textContent=m;e.style.pointerEvents='none';if(act){const b=document.createElement('button');b.className='ta';b.textContent=act;b.onclick=()=>{e.classList.remove('on');fn()};e.append(b);e.style.pointerEvents='auto'}e.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>{e.classList.remove('on');e.style.pointerEvents='none'},act?6000:2600)};
 const copy=(txt,msg)=>{try{navigator.clipboard.writeText(txt).then(()=>toast(msg),()=>toast('복사가 막혔어요: '+txt.slice(0,60)))}catch(e){toast('복사가 막혔어요')}};
-const link=t=>`https://tripnote.example/t/${t.id}`;
-const summary=t=>`[여행 노트] ${t.title}\n${t.start} ~ ${t.end} (${nights(t)}박 ${nights(t)+1}일)\n${t.stops.map(s=>s.c).join(' → ')}${t.rate?'\n'+'★'.repeat(t.rate):''}${t.memo?'\n'+t.memo:''}\n${link(t)}`;
+const link=t=>window.TN_SYNC&&TN_SYNC.viewUrl?TN_SYNC.viewUrl(t):'';
+/* 공개 보기 링크: 로그인 없이 여행 요약·일정·기록·사진을 볼 수 있는 페이지 (GitHub 버전) */
+function pubBox(t){const live=!!(window.TN_SYNC&&TN_SYNC.setPublic&&S.user);
+ if(!live)return '<p class="mut">여행 요약(제목·날짜·경로)을 글로 복사해서 보내요.</p>';
+ if(!t.sid)return '<p class="mut">여행 요약을 글로 보내요. 계정에 올라간 여행은 로그인 없이 볼 수 있는 공개 링크도 만들 수 있어요.</p>';
+ const u=link(t);
+ if(u)return `<p class="mut">링크를 받은 사람은 로그인 없이 이 여행의 일정, 기록, 사진을 볼 수 있어요. 경비·동행 이메일·준비물·예약 정보·일정 메모는 보이지 않아요.</p><div class="pubu"><input readonly value="${esc(u)}" aria-label="공개 링크" onfocus="this.select()"><a class="btn" href="${esc(u)}" target="_blank" rel="noopener">미리 보기</a>${t.own!==false?'<button class="btn" data-pub="off">공개 끄기</button>':''}</div>`;
+ return t.own!==false?`<p class="mut">요약 글만 보내거나, 로그인 없이 일정·기록·사진을 볼 수 있는 공개 링크를 만들어 함께 보낼 수 있어요.</p><button class="btn ac" data-pub="on" style="margin:4px 0 10px">공개 링크 만들기</button>`
+  :'<p class="mut">여행 요약을 글로 보내요. 여행을 만든 사람이 공개 링크를 켜면 링크도 함께 보낼 수 있어요.</p>'}
+const summary=t=>`[여행 노트] ${t.title}\n${t.start} ~ ${t.end} (${nights(t)}박 ${nights(t)+1}일)\n${t.stops.map(s=>s.c).join(' → ')}${t.rate?'\n'+'★'.repeat(t.rate):''}${t.memo?'\n'+t.memo:''}${link(t)?'\n'+link(t):''}`;
 function modal(h){$('#md').innerHTML=h;$('#ov').classList.add('on')}
 const closeM=()=>$('#ov').classList.remove('on');
 const setSec=s=>{S.sec=s;S.tts=null;S.focus='';if(s==='sched'){const t=T(),n=nowInfo(t);if(t&&n.d>=t.start&&n.d<=t.end){S.focus=n.d;S.vday=n.d}}};
@@ -845,7 +853,7 @@ function markRange(d,a,b){document.querySelectorAll('.slot.pk').forEach(x=>x.cla
 
 document.addEventListener('click',e=>{
  if(S.cp&&!e.target.closest('#pop')){const tr=e.target.closest('[data-cal]'),k=S.cp.key;closePop();if(!tr||tr.dataset.cal===k)return}
- const b=e.target.closest('[data-cal],[data-cd],[data-cm],[data-cpa],[data-cpx],[data-whi],[data-tok],[data-thm],[data-wz],[data-cvmode],[data-cvpick],[data-tabsc],[data-wc],[data-wreset],[data-wgo],[data-wplan],[data-docv],[data-docdel],[data-docdel2],[data-evdur],[data-sv],[data-vday],[data-tmn],[data-tadd],[data-dj],[data-stp],[data-hswdel],[data-apset],[data-apfind],[data-apick],[data-fsel],[data-hbdel],[data-soon],[data-go],[data-act],[data-sec],[data-sort],[data-pf],[data-ph],[data-dx],[data-dp],[data-rate],[data-share],[data-copy],[data-unit],[data-calday],[data-slot],[data-ev],[data-hide],[data-pickfor],[data-pc],[data-pco],[data-ct],[data-accept],[data-bc],[data-xdone],[data-dpic],[data-rmstop],[data-spadd],[data-spc],[data-spcity],[data-spev],[data-fo],[data-route],[data-fxc],[data-fxr],[data-lay],[data-invm]');if(!b)return;const d=b.dataset,t=T();
+ const b=e.target.closest('[data-cal],[data-cd],[data-cm],[data-cpa],[data-cpx],[data-whi],[data-tok],[data-thm],[data-wz],[data-cvmode],[data-cvpick],[data-tabsc],[data-wc],[data-wreset],[data-wgo],[data-wplan],[data-docv],[data-docdel],[data-docdel2],[data-evdur],[data-sv],[data-vday],[data-tmn],[data-tadd],[data-dj],[data-stp],[data-hswdel],[data-apset],[data-apfind],[data-apick],[data-fsel],[data-hbdel],[data-soon],[data-go],[data-act],[data-sec],[data-sort],[data-pf],[data-ph],[data-dx],[data-dp],[data-rate],[data-share],[data-copy],[data-unit],[data-calday],[data-slot],[data-ev],[data-hide],[data-pickfor],[data-pc],[data-pco],[data-ct],[data-accept],[data-bc],[data-xdone],[data-dpic],[data-rmstop],[data-spadd],[data-spc],[data-spcity],[data-spev],[data-fo],[data-route],[data-fxc],[data-fxr],[data-pub],[data-lay],[data-invm]');if(!b)return;const d=b.dataset,t=T();
  if(d.cal)return openCal(d.cal,b);
  if(d.cpx!==undefined)return closePop();
  if(d.cm){const[y,m]=S.cp.m.split('-').map(Number),n=new Date(y,m-1+(+d.cm),1);S.cp.m=`${n.getFullYear()}-${p2(n.getMonth()+1)}`;return drawCal()}
@@ -960,6 +968,8 @@ document.addEventListener('click',e=>{
  if(d.thm){D.set.theme=d.thm;applyTheme();S.ks=1;toast(d.thm==='system'?'기기 설정을 따라가요':d.thm==='dark'?'다크 모드로 바꿨어요':'라이트 모드로 바꿨어요');return render()}
  if(d.soon)return toast(`${d.soon}는 제휴 프로그램 연동 후 열릴 예정이에요`);
  if(d.copy)return copy(d.copy,d.cmsg||'링크를 복사했어요');
+ if(d.pub){if(d.pub==='off'&&!d.ok)return modal(`<h3>공개 링크를 끌까요?</h3><p class="mut">이미 보낸 링크는 더 이상 열리지 않아요. 다시 켜면 새 링크가 만들어져요.</p><div class="mf"><button class="btn" data-act="close">취소</button><button class="btn ac" style="background:var(--red);border-color:var(--red)" data-pub="off" data-ok="1">공개 끄기</button></div>`);
+  b.disabled=true;TN_SYNC.setPublic(t,d.pub==='on').then(()=>{closeM();save();S.ks=1;render();toast(d.pub==='on'?'공개 링크를 만들었어요':'공개 링크를 껐어요')}).catch(e=>{b.disabled=false;toast(e.message||'공개 설정을 바꾸지 못했어요')});return}
  if(d.share){const txt=summary(t);const m=$('#mailt');
   if(d.share==='link')return copy(link(t),'링크를 복사했어요');
   if(d.share==='kakao')return copy(txt,'내용을 복사했어요. 카카오톡 대화방에 붙여 넣으세요');

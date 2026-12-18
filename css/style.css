@@ -159,6 +159,36 @@ a.btn{text-decoration:none;color:var(--ink)}
 .rtl.unk,.rtl.ov{border-left-style:dashed;border-color:var(--mut)}.rtl.unk .rts,.rtl.ov .rts{color:var(--mut)}
 
 .wsrc{font-size:11px;padding:1px 6px;border-radius:6px;background:var(--line)}.wsrc.f{background:var(--acs,#e3f1fc);color:var(--ac)}
+.sline{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}
+.sq{display:inline-flex;align-items:center;gap:7px;min-height:36px;padding:0 13px;border-radius:99px;border:1px solid var(--line);background:var(--card);font-size:13.5px;font-weight:600;transition:background .15s,border-color .15s,transform .1s}
+.sq:hover{background:var(--hov);border-color:color-mix(in srgb,var(--ac) 35%,var(--line))}.sq:active{transform:scale(.97)}
+.sq svg{color:var(--ac);flex:0 0 auto}.sq.w{background:color-mix(in srgb,#f5a623 12%,var(--card));border-color:color-mix(in srgb,#f5a623 40%,var(--line))}.sq.w svg{color:#d9860b}
+.sq.slq{margin-left:auto;color:var(--mut)}.sq kbd,.qsi kbd{font:600 11px/1 inherit;padding:3px 6px;border-radius:5px;border:1px solid var(--line);color:var(--mut);background:var(--bg)}
+.gh{display:flex;align-items:center;gap:6px;font-size:14px;color:var(--mut);margin:6px 0 8px}.gh svg{color:#f5a623;fill:#f5a623}
+.grid+.gh{margin-top:18px}
+.ch .cb{display:inline-flex;gap:2px;margin-left:auto;opacity:0;transition:opacity .15s}.ch .cb+.go{margin-left:4px}
+.card:hover .cb,.card:focus-within .cb,.cb:has(.on){opacity:1}
+@media (hover:none){.ch .cb{opacity:1}}
+.cbt{display:grid;place-items:center;width:28px;height:28px;border-radius:8px;color:var(--mut);font-size:17px;font-weight:600;line-height:1}.cbt:hover{background:var(--hov);color:var(--ink)}
+.cbt.on{color:#f5a623}.cbt.on svg{fill:#f5a623}
+.folds{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:16px;padding-top:14px;border-top:1px dashed var(--line);font-size:13.5px}
+.fchip{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:99px;background:var(--card);padding-left:4px}
+.fchip>button:first-child{display:inline-flex;align-items:center;gap:6px;padding:6px 6px 6px 8px;font-weight:600}.fchip>button:first-child svg{color:var(--ac)}.fchip .cbt{width:26px;height:26px;border-radius:99px;margin-right:3px}
+.qs{position:fixed;inset:0;z-index:60;background:rgba(10,20,35,.35);display:none;align-items:flex-start;justify-content:center;padding:10vh 16px 16px}
+.qs.on{display:flex;animation:qsfade .15s ease}
+@keyframes qsfade{from{opacity:0}to{opacity:1}}
+.qsb{width:min(620px,100%);max-height:70vh;display:flex;flex-direction:column;background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:0 20px 60px rgba(0,0,0,.25);overflow:hidden;animation:qsin .18s ease}
+@keyframes qsin{from{opacity:0;transform:translateY(-8px) scale(.98)}to{opacity:1;transform:none}}
+.qsi{display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid var(--line)}.qsi svg{color:var(--mut)}
+.qsi input{flex:1;border:0;outline:0;background:none;font-size:16.5px;min-height:32px;box-shadow:none}
+.qsl{overflow:auto;padding:6px}
+.qsg{font-size:12px;font-weight:700;color:var(--mut);padding:10px 10px 4px}
+.qso{display:flex;align-items:center;gap:11px;width:100%;text-align:left;padding:8px 10px;border-radius:10px}.qso svg{color:var(--ac);flex:0 0 auto}
+.qso span{display:flex;flex-direction:column;min-width:0}.qso b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.qso small{color:var(--mut);font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.qso.on,.qso:hover{background:var(--acs)}
+.qso mark{background:color-mix(in srgb,#f5d33a 55%,transparent);color:inherit;border-radius:3px}
+.qsf{display:flex;gap:14px;flex-wrap:wrap;padding:8px 16px;border-top:1px solid var(--line);font-size:12px}
+@media (max-width:600px){.qs{padding-top:12px}.qsf span:last-child{display:none}.sq.slq{display:none}}
 .jsort{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:16px 0 4px}.jsort{flex-wrap:wrap}.jmeta{display:block;color:var(--mut);font-size:12.5px;margin-bottom:2px}
 .pubu{display:flex;gap:8px;margin:6px 0 12px}.pubu input{flex:1;min-width:0;padding:0 12px;min-height:40px;border:1px solid var(--line);border-radius:10px;background:var(--hov);font-size:13.5px}.pubu .btn{flex:0 0 auto}
 .fxch{margin-top:16px;padding:16px 18px;border:1px solid var(--line);border-radius:16px;background:var(--card)}

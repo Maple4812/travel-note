@@ -33,7 +33,7 @@ const dist=(a,b,c,d)=>{const r=Math.PI/180,x=Math.sin((c-a)*r/2)**2+Math.cos(a*r
 const CC={};
 function ci(s){const k=s.co+'|'+s.c;if(CC[k])return CC[k];const co=CO[s.co]||CO.JP;const b=co.cities.find(x=>x.n===s.c)||co.cities[0];const lat=b.lat,al=Math.abs(lat);
  const km=dist(37.46,126.44,lat,b.lon),hrs=Math.max(1,km/780+.5);
- const g={n:s.c,co:co.n,cid:co.id,cur:co.cur,ap:'',hrs,fl:Math.round((80000+km*120)/1000)*1000,ht:PRICY.has(co.id)?190000:CHEAP.has(co.id)?70000:120000,
+ const g={n:s.c,co:co.n,cid:co.id,cur:co.cur,ap:'',lat,lon:b.lon,hrs,fl:Math.round((80000+km*120)/1000)*1000,ht:PRICY.has(co.id)?190000:CHEAP.has(co.id)?70000:120000,
   hi:[...Array(12)].map((_,m)=>Math.round(31-.33*al+(al<23?3:0)+Math.min(17,al*.3)*Math.cos(2*Math.PI*(m-(lat>=0?6.5:.5))/12))),
   wet:Array(12).fill(al<23?.4:.28),cl:PAL[[...k].reduce((a,c)=>a+c.charCodeAt(0),0)%PAL.length],areas:['시내 중심','구시가지','중앙역','강변'],
   air:km<2500?['대한항공','아시아나항공','제주항공','진에어','티웨이항공']:km<6000?['대한항공','아시아나항공','캐세이퍼시픽','싱가포르항공','타이항공']:['대한항공','아시아나항공','에미레이트항공','카타르항공','터키항공','루프트한자'],
@@ -43,6 +43,25 @@ function ci(s){const k=s.co+'|'+s.c;if(CC[k])return CC[k];const co=CO[s.co]||CO.
 const CURN={KRW:'원',USD:'미국 달러',EUR:'유로',JPY:'일본 엔',GBP:'영국 파운드',CNY:'중국 위안',HKD:'홍콩 달러',TWD:'대만 달러',THB:'태국 바트',VND:'베트남 동',SGD:'싱가포르 달러',MYR:'말레이시아 링깃',IDR:'인도네시아 루피아',PHP:'필리핀 페소',AUD:'호주 달러',NZD:'뉴질랜드 달러',CAD:'캐나다 달러',CHF:'스위스 프랑',TRY:'튀르키예 리라',AED:'UAE 디르함',INR:'인도 루피',CZK:'체코 코루나',HUF:'헝가리 포린트'};
 const SYM={KRW:'₩',USD:'$',EUR:'€',JPY:'¥',GBP:'£',THB:'฿',VND:'₫',CNY:'元',TWD:'NT$',HKD:'HK$',SGD:'S$',AUD:'A$',CAD:'C$',PHP:'₱'};
 const fxc=c=>FXR[c]?c:'USD';
+/* 실제 환율 (Frankfurter, 대체: fawazahmed0 currency-api) — 하루 단위 데이터 */
+const lsGet=(k,f)=>{try{return JSON.parse(localStorage.getItem(k))||f}catch(e){return f}},lsSet=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+const FXK='tripnote-fx-v1';let FXL=null;
+function fxApply(o){if(!o||!o.rates)return;for(const[c,v]of Object.entries(o.rates))if(v>0&&isFinite(v))FXR[c]=v;FXL={date:o.date,src:o.src}}
+async function loadFX(){if(!LIVE)return;const c=lsGet(FXK,null);if(c){fxApply(c);if(Date.now()-c.t<6*36e5)return}
+ const tries=[async()=>{const r=await fetch('https://api.frankfurter.dev/v2/rates?base=KRW');if(!r.ok)throw 0;const a=await r.json(),rates={};let date='';
+   for(const x of a)if(x.rate>0){rates[x.quote]=1/x.rate;if(x.date>date)date=x.date}return{rates,date,src:'Frankfurter'}},
+  ...['https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/krw.min.json','https://latest.currency-api.pages.dev/v1/currencies/krw.min.json'].map(u=>async()=>{const r=await fetch(u);if(!r.ok)throw 0;const j=await r.json(),rates={};
+   for(const[k,v]of Object.entries(j.krw||{}))if(v>0&&/^[a-z]{3}$/.test(k))rates[k.toUpperCase()]=1/v;return{rates,date:j.date,src:'currency-api'}})];
+ for(const f of tries){try{const o=await f();if(Object.keys(o.rates).length<5)continue;o.t=Date.now();lsSet(FXK,o);fxApply(o);liveRender();return}catch(e){}}}
+const FXSK='tripnote-fxs-v1',FXS=lsGet(FXSK,{}),FXSI=new Set(),FXSF={};
+const FXDAYS={'1w':7,'1m':31,'3m':92,'1y':366};
+function fxLive(c,r){const k=c+'|'+r,hit=FXS[k];if(hit&&Date.now()-hit.t<12*36e5)return hit;
+ if(!FXSI.has(k)&&!(FXSF[k]>Date.now())){FXSI.add(k);(async()=>{try{const u=fxu(c);
+   const q=await fetch(`https://api.frankfurter.dev/v2/rates?base=KRW&quotes=${c}&from=${addD(TODAY,-FXDAYS[r])}${r==='1y'?'&group=week':''}`);if(!q.ok)throw 0;
+   const m=new Map();for(const x of await q.json())if(x.rate>0&&x.quote===c)m.set(x.date,u/x.rate);
+   const P=[...m].sort((a,b)=>a[0]<b[0]?-1:1).map(([d,v])=>({v,t:pd(d).getTime()}));if(P.length<2)throw 0;
+   FXS[k]={P,t:Date.now()};lsSet(FXSK,FXS)}catch(e){FXSF[k]=Date.now()+10*6e4}FXSI.delete(k);liveRender()})()}
+ return hit||null}
 const fxu=c=>c==='JPY'?100:FXR[c]<.1?1000:FXR[c]<1?100:1;
 const ZD=new Set(['KRW','JPY','VND','IDR','KHR','LAK','MMK','UZS','MNT','CLP','PYG','COP','KZT','HUF','ISK','TZS','UGX','RWF','MGA','XOF','XAF','KES','LKR','PKR','NGN','ARS']);
 const money=(v,c)=>{const n=(ZD.has(c)?Math.round(v):Math.round(v*100)/100).toLocaleString('ko-KR',{maximumFractionDigits:ZD.has(c)?0:2});return c==='KRW'?n+'원':SYM[c]?SYM[c]+n:n+' '+c};
@@ -89,12 +108,36 @@ const cats=t=>DCATS.concat(t.cats||[]);
 const catOf=(t,k)=>cats(t).find(c=>c.k===k)||DCATS[7];
 
 const stopOn=(t,d)=>{let c=t.stops[0];for(const s of t.stops)if(s.from<=d&&d<=s.to)c=s;return c};
-function wx(st,d){const c=ci(st),m=pd(d).getMonth(),r=rng(st.c+d);const hi=Math.round(c.hi[m]+(r()-.5)*4);const lo=hi-Math.round(5+r()*4);const x=r(),p=c.wet[m];
- const k=x<p*.6?'rain':x<p+.15?'cloud':'sun';return{hi,lo,k,pop:Math.round(k==='rain'?55+r()*35:k==='cloud'?20+r()*25:r()*12)}}
+/* 실제 날씨 (Open-Meteo, GitHub 버전에서만) — 16일 이내는 예보, 지난 날짜는 기록, 그 밖은 평년 기후로 추정 */
+const LIVE=LOGIN||!!(window.TN_CONFIG&&TN_CONFIG.live);
+const WXK='tripnote-wx-v1',WXC=lsGet(WXK,{}),WXQ=new Map(),WXF={},WXI=new Set();let WXT=0;
+const wxCode=c=>c==null?'cloud':c<=1?'sun':c<=48?'cloud':(c>=71&&c<=77)||c===85||c===86?'snow':'rain';
+const wxKind=d=>{const n=diff(TODAY,d);return n>15?'':n>=-30?'f':'a'};
+function wxLive(st,d){if(!LIVE)return null;const c=ci(st);if(c.lat==null)return null;const kind=wxKind(d);if(!kind)return null;
+ const loc=c.lat.toFixed(2)+','+c.lon.toFixed(2),hit=WXC[loc+'|'+d];
+ if(hit&&(hit.s==='a'||Date.now()-hit.t<3*36e5))return hit;
+ const g=loc+'|'+kind;if(!WXI.has(g)&&!(WXF[g]>Date.now())){if(!WXQ.has(g))WXQ.set(g,new Set());WXQ.get(g).add(d);clearTimeout(WXT);WXT=setTimeout(wxFlush,30)}
+ return hit||null}
+async function wxFlush(){const jobs=[...WXQ];WXQ.clear();let got=false;
+ await Promise.all(jobs.map(async([g,ds])=>{const[loc,kind]=g.split('|'),[la,lo]=loc.split(','),dl=[...ds].sort();WXI.add(g);
+  const base=kind==='f'?'https://api.open-meteo.com/v1/forecast':'https://archive-api.open-meteo.com/v1/archive';
+  const v=kind==='f'?'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max':'weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum';
+  try{const r=await fetch(`${base}?latitude=${la}&longitude=${lo}&daily=${v}&timezone=auto&start_date=${dl[0]}&end_date=${dl.at(-1)}`);if(!r.ok)throw 0;const j=await r.json(),D_=j.daily||{};
+   (D_.time||[]).forEach((day,i)=>{const hi=D_.temperature_2m_max?.[i],lo2=D_.temperature_2m_min?.[i];if(hi==null||lo2==null)return;
+    const k=wxCode(D_.weather_code?.[i]),pp=D_.precipitation_probability_max?.[i],ps=D_.precipitation_sum?.[i];
+    WXC[loc+'|'+day]={hi:Math.round(hi),lo:Math.round(lo2),k,pop:pp!=null?Math.round(pp):ps!=null?(ps>=1?100:0):(k==='rain'||k==='snow'?60:10),s:kind,t:Date.now()};got=true})}
+  catch(e){WXF[g]=Date.now()+10*6e4}
+  WXI.delete(g)}));
+ if(got){const ks=Object.keys(WXC);if(ks.length>600)ks.sort((a,b)=>WXC[a].t-WXC[b].t).slice(0,ks.length-600).forEach(k=>delete WXC[k]);lsSet(WXK,WXC);liveRender()}}
+/* 백그라운드 데이터가 도착했을 때: 입력 중이면 잠시 미뤘다가 다시 그림 */
+const isBusy=()=>!!DG||!!S.cp||!!(document.activeElement&&document.activeElement.matches&&document.activeElement.matches('input,textarea,select,[contenteditable="true"]'))||!!document.querySelector('#ov.on #md form');
+function liveRender(){clearTimeout(liveRender.t);liveRender.t=setTimeout(()=>{if(S.boot)return;if(isBusy())return liveRender();S.ks=1;render()},isBusy()?1500:60)}
+function wx(st,d){const L=wxLive(st,d);if(L)return{hi:L.hi,lo:L.lo,k:L.k,pop:L.pop,src:L.s};const c=ci(st),m=pd(d).getMonth(),r=rng(st.c+d);const hi=Math.round(c.hi[m]+(r()-.5)*4);const lo=hi-Math.round(5+r()*4);const x=r(),p=c.wet[m];
+ const k=x<p*.6?'rain':x<p+.15?'cloud':'sun';return{hi,lo,k,pop:Math.round(k==='rain'?55+r()*35:k==='cloud'?20+r()*25:r()*12),src:'e'}}
 const deg=v=>D.set.unit==='F'?Math.round(v*9/5+32)+'°':v+'°';
-const ico=k=>k==='sun'?'<svg width="24" height="24" viewBox="0 0 24 24"><circle cx="12" cy="12" r="5" fill="#f5a623"/><g stroke="#f5a623" stroke-width="2" stroke-linecap="round"><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.4 1.4M17.6 17.6 19 19M5 19l1.4-1.4M17.6 6.4 19 5"/></g></svg>':
+const ico=k=>k==='snow'?'<svg width="24" height="24" viewBox="0 0 24 24"><path d="M7 15a4 4 0 0 1 0-8 5 5 0 0 1 9.6-1.2A3.6 3.6 0 0 1 17.5 15z" fill="#a9b1bd"/><g fill="#7fb6e6"><circle cx="8" cy="19" r="1.3"/><circle cx="12" cy="21" r="1.3"/><circle cx="16" cy="19" r="1.3"/></g></svg>':k==='sun'?'<svg width="24" height="24" viewBox="0 0 24 24"><circle cx="12" cy="12" r="5" fill="#f5a623"/><g stroke="#f5a623" stroke-width="2" stroke-linecap="round"><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.4 1.4M17.6 17.6 19 19M5 19l1.4-1.4M17.6 6.4 19 5"/></g></svg>':
  `<svg width="24" height="24" viewBox="0 0 24 24"><path d="M7 17a4 4 0 0 1 0-8 5 5 0 0 1 9.6-1.2A3.6 3.6 0 0 1 17.5 17z" fill="#a9b1bd"/>${k==='rain'?'<g stroke="#3b8fd9" stroke-width="2" stroke-linecap="round"><path d="M9 19l-1 3M13 19l-1 3M17 19l-1 3"/></g>':''}</svg>`;
-const WXN={sun:'맑음',cloud:'구름',rain:'비'};
+const WXN={sun:'맑음',cloud:'구름',rain:'비',snow:'눈'};const WXS={f:'예보',a:'기록',e:'평년'};
 const curs=t=>[...new Set(t.stops.map(s=>ci(s).cur).filter(c=>c!=='KRW').map(fxc))];
 const nights=t=>diff(t.start,t.end);
 const totK=t=>t.exp.reduce((a,e)=>a+toK(e.a,e.cur),0);
@@ -149,7 +192,7 @@ function gate(){let g=document.getElementById('gate');const A=window.TN_AUTH;
  g.innerHTML=`<div class="gcard"><div class="glogo">${ic('pl',26)}</div><h1>여행 노트</h1>${body}</div>`}
 if(LOGIN)setTimeout(()=>{if(!window.TN_AUTH){S.authFail=1;gate()}},8000);
 window.TN_APP={data:()=>D,commit(fn,o){const b=o&&o.ifChanged?JSON.stringify(D.trips):null;fn(D,S);if(b!==null&&JSON.stringify(D.trips)===b)return false;if(S.view==='trip'&&!D.trips.some(t=>t.id===S.id))Object.assign(S,home());save();S.ks=1;render();return true},
- busy:()=>!!DG||!!S.cp||!!(document.activeElement&&document.activeElement.matches&&document.activeElement.matches('input,textarea,select,[contenteditable="true"]'))||!!document.querySelector('#ov.on #md form'),
+ busy:()=>isBusy(),
  loaded(){if(!S.boot)return;S.boot=false;Object.assign(S,home());S.sec='';render();gate()},modal:h=>modal(h),close:()=>closeM(),toast:(m,a,f)=>toast(m,a,f),esc,ic};
 window.TN_onAuth=u=>{const prev=S.user;S.user=u||null;
  if(u){D.me={...D.me,name:u.name||D.me.name,email:u.email||D.me.email};try{localStorage.setItem('tripnote-v4',JSON.stringify(D))}catch(e){}if($('#ov').classList.contains('on')&&$('#md .lgm'))closeM();if(LOGIN&&!prev){S.boot=true;setTimeout(()=>TN_APP.loaded(),10000)}}
@@ -175,7 +218,7 @@ function cards(t){const done=t.status==='done',days=span(t.start,t.end),dd=diff(
  places:`<div class="rows">${t.stops.map(s=>`<div><span><i class="dot" style="background:${ci(s).cl};margin-right:7px"></i>${esc(s.c)} <span class="mut">${esc(ci(s).co)}</span></span><span class="mut nw">${md(s.from)}–${md(s.to)}</span></div>`).join('')}</div>`,
  flight:(()=>{const b=t.fbook||{},p=fpOf(t);return b.od?`<div class="fl"><span class="tm">${b.od}</span><span class="mut">→</span><span class="tm">${b.oa?shw(b.oa):'?'}</span></div><div class="sub">${esc(b.air||'')} ${esc(b.no||'')} · 예약 완료${b.rd?` · 오는 편 ${b.rd}`:''}</div>`:`<div class="big">${p.from} → ${esc(p.to||'?')}</div><div class="sub">${p.adult+p.child+p.infant}명 · 눌러서 인원 고르고 검색하기</div>`})(),
  weather:`<div class="wx">${days.slice(0,5).map(d=>{const w=wx(stopOn(t,d),d);return `<div><small class="mut">${md(d)}</small>${ico(w.k)}<b>${deg(w.hi)}</b><small class="mut">${deg(w.lo)}</small></div>`}).join('')}</div>`,
- fx:cu.length?`<div class="rows">${cu.map(c=>`<div><span>${fxu(c).toLocaleString()} ${c}</span><b class="nw num">${won(FXR[c]*fxu(c))}</b></div>`).join('')}</div><div class="sub">예시 환율</div>`:'<p class="empty">국내 여행이라 환전이 필요 없어요.</p>',
+ fx:cu.length?`<div class="rows">${cu.map(c=>`<div><span>${fxu(c).toLocaleString()} ${c}</span><b class="nw num">${won(FXR[c]*fxu(c))}</b></div>`).join('')}</div><div class="sub">${FXL?`${FXL.date} 기준 환율`:'예시 환율'}</div>`:'<p class="empty">국내 여행이라 환전이 필요 없어요.</p>',
  hotel:`<div class="rows">${t.stops.map((s,i)=>{const nm=hsegs(t,i).map(g=>t.hbook?.[g.key]?.name).filter(Boolean);return `<div><span>${esc(s.c)}</span><span class="${nm.length?'':'mut'}" style="text-align:right">${nm.length?esc(nm.join(' → ')):diff(s.from,s.to)<1?'당일 이동':'예약 전'}</span></div>`}).join('')}</div>`,
  sched:(()=>{const d=days.find(x=>x>=TODAY&&t.ev.some(e=>e.d===x))||days.find(x=>t.ev.some(e=>e.d===x))||t.start;const it=t.ev.filter(e=>e.d===d).sort((a,b)=>tm(a.s)-tm(b.s));
   return `<div class="sub">${mdw(d)} · ${esc(stopOn(t,d).c)} · 전체 ${t.ev.length}개 일정</div>${it.length?`<div class="mini">${it.slice(0,5).map(e=>`<div><i class="dot" style="background:${catOf(t,e.cat).c}"></i><span>${e.s}</span><span>${esc(e.title)}</span></div>`).join('')}</div>`:'<p class="empty">아직 일정이 없어요. 눌러서 추가하세요.</p>'}`})(),
@@ -402,17 +445,21 @@ function foodSec(t){const F=S.fo||(S.fo={base:'',sort:'rate',ty:'전체',pr:'',o
 function spAdd(t,key){const[c]=key.split('#');const x=(SPOT[c]||[]).find(y=>y.k===key),s=t.stops.find(y=>y.c===c);if(!x||!s)return;const d=spDay(t,s),dur=Math.max(30,Math.min(600,Math.round(x.hr*2)*30)),m=freeAt(t,d,dur);
  evForm({d,s:ft(m),e:ft(Math.min(1439,m+dur)),cat:'see',title:x.n,loc:x.n,memo:x.ds,sp:x.k},true)}
 
-const FXR_RANGE=[['1d','1일',48,30],['1w','1주',56,180],['1m','1개월',30,1440],['3m','3개월',90,1440],['1y','1년',52,10080]];
+const FXR_RANGE=[...(LIVE?[]:[['1d','1일',48,30]]),['1w','1주',56,180],['1m','1개월',30,1440],['3m','3개월',90,1440],['1y','1년',52,10080]];
 function fxSeries(c,r){const R=FXR_RANGE.find(x=>x[0]===r),n=R[2],step=R[3],u=fxu(c),end=FXR[c]*u;let s=0;for(const ch of c+r)s=(s*31+ch.charCodeAt(0))%2147483647;const rnd=()=>(s=(s*48271)%2147483647)/2147483647;
  const vol={'1d':.0011,'1w':.0022,'1m':.0045,'3m':.0055,'1y':.012}[r];const pts=[end];for(let i=1;i<n;i++)pts.unshift(pts[0]*(1+(rnd()-.5)*2*vol+(rnd()-.5)*vol*.3));
  const now=Date.now();return pts.map((v,i)=>({v,t:now-(n-1-i)*step*60000}))}
-const fxT=(t,r)=>{const d=new Date(t);return r==='1d'?`${p2(d.getHours())}:${p2(d.getMinutes())}`:r==='1w'?`${d.getMonth()+1}.${d.getDate()} ${p2(d.getHours())}시`:`${String(d.getFullYear()).slice(2)}.${d.getMonth()+1}.${d.getDate()}`};
+const fxT=(t,r)=>{const d=new Date(t);return r==='1d'?`${p2(d.getHours())}:${p2(d.getMinutes())}`:r==='1w'&&!LIVE?`${d.getMonth()+1}.${d.getDate()} ${p2(d.getHours())}시`:`${String(d.getFullYear()).slice(2)}.${d.getMonth()+1}.${d.getDate()}`};
+const fxNote=()=>FXL?`${FXL.date} 기준 환율이에요 (하루 한 번 갱신). 은행·환전소에서 실제로 바꿀 때는 수수료 때문에 조금 달라요. 환율 데이터: <a href="https://frankfurter.dev/" target="_blank" rel="noopener">${FXL.src==='Frankfurter'?'Frankfurter':'currency-api'}</a>`:LIVE?'환율을 불러오지 못해 예시 환율로 보여드리고 있어요.':'예시 환율이에요. 실제 서비스에서는 환율 API로 매일 갱신해요.';
 const fxFmt=v=>v>=100?Math.round(v).toLocaleString()+'원':v.toFixed(2)+'원';
-function fxChart(cu){if(!cu.length)return '';if(!cu.includes(S.fxc))S.fxc=cu[0];const c=S.fxc,r=S.fxr||'1m',P=fxSeries(c,r),u=fxu(c);S.fxP={P,r};
+function fxChart(cu){if(!cu.length)return '';if(!cu.includes(S.fxc))S.fxc=cu[0];const c=S.fxc,r=FXR_RANGE.some(x=>x[0]===S.fxr)?S.fxr:'1m',u=fxu(c);
+ const LV=LIVE&&fxLive(c,r),wait=LIVE&&!LV&&FXSI.has(c+'|'+r);
+ if(wait)return `<section class="fxch"><div class="fxh"><div><h3>최근 환율 흐름</h3></div></div><p class="mut" style="padding:40px 0;text-align:center">환율 흐름을 불러오는 중…</p></section>`;
+ const P=LV?LV.P:fxSeries(c,r);S.fxP={P,r};
  const vs=P.map(x=>x.v),lo=Math.min(...vs),hi=Math.max(...vs),pad=(hi-lo)*.12||1,y0=lo-pad,y1=hi+pad,W=600,H=200,L=8,Rr=8;
  const X=i=>L+i*(W-L-Rr)/(P.length-1),Y=v=>H-8-(v-y0)/(y1-y0)*(H-16);const line=P.map((x,i)=>`${i?'L':'M'}${X(i).toFixed(1)},${Y(x.v).toFixed(1)}`).join('');
  const ch=(P.at(-1).v-P[0].v)/P[0].v*100,up=ch>=0;const hiI=vs.indexOf(hi),loI=vs.indexOf(lo);
- return `<section class="fxch"><div class="fxh"><div><h3>최근 환율 흐름</h3><span class="chip" style="margin-left:0">예시 데이터</span></div>${cu.length>1?`<div class="seg">${cu.map(x=>`<button class="${x===c?'on':''}" data-fxc="${x}">${x}</button>`).join('')}</div>`:''}</div>
+ return `<section class="fxch"><div class="fxh"><div><h3>최근 환율 흐름</h3><span class="chip" style="margin-left:0">${LV?(r==='1y'?'주별 · ':'일별 · ')+'Frankfurter':'예시 데이터'}</span></div>${cu.length>1?`<div class="seg">${cu.map(x=>`<button class="${x===c?'on':''}" data-fxc="${x}">${x}</button>`).join('')}</div>`:''}</div>
  <div class="fxnow"><b class="num">${fxFmt(P.at(-1).v)}</b><span class="mut">${u.toLocaleString()} ${c} 기준</span><span class="fxd ${up?'up':'dn'}">${up?'▲':'▼'} ${Math.abs(ch).toFixed(2)}% <small>${FXR_RANGE.find(x=>x[0]===r)[1]} 전보다</small></span></div>
  <div class="seg fxrs">${FXR_RANGE.map(([k,l])=>`<button class="${k===r?'on':''}" data-fxr="${k}">${l}</button>`).join('')}</div>
  <div class="fxw"><svg id="fxsvg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><defs><linearGradient id="fxg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--ac)" stop-opacity=".22"/><stop offset="1" stop-color="var(--ac)" stop-opacity="0"/></linearGradient></defs>
@@ -423,7 +470,7 @@ function fxChart(cu){if(!cu.length)return '';if(!cu.includes(S.fxc))S.fxc=cu[0];
  <span class="fxy t">${fxFmt(y1-pad)}</span><span class="fxy b">${fxFmt(y0+pad)}</span></div>
  <div class="fxx"><span>${fxT(P[0].t,r)}</span><span>${fxT(P[Math.floor(P.length/2)].t,r)}</span><span>${r==='1d'?'지금':fxT(P.at(-1).t,r)}</span></div>
  <div class="fxst"><div><small>기간 최고</small><b>${fxFmt(hi)}</b><span>${fxT(P[hiI].t,r)}</span></div><div><small>기간 최저</small><b>${fxFmt(lo)}</b><span>${fxT(P[loI].t,r)}</span></div><div><small>평균</small><b>${fxFmt(vs.reduce((a,b)=>a+b,0)/vs.length)}</b><span>${FXR_RANGE.find(x=>x[0]===r)[1]}</span></div></div>
- <p class="note" style="margin:8px 0 0">지금은 흐름을 보여 주기 위한 예시 그래프예요. 환율 API를 연결하면 같은 자리에 실제 추이가 나와요.</p></section>`}
+ ${LV?'':`<p class="note" style="margin:8px 0 0">${LIVE?'환율 흐름을 불러오지 못해 예시 그래프로 보여드리고 있어요.':'지금은 흐름을 보여 주기 위한 예시 그래프예요. 환율 API를 연결하면 같은 자리에 실제 추이가 나와요.'}</p>`}</section>`}
 function fxHover(e){const sv=$('#fxsvg'),F=S.fxP;if(!sv||!F)return;const r=sv.getBoundingClientRect(),P=F.P;const x=Math.max(0,Math.min(1,(e.clientX-r.left)/r.width));const i=Math.round(x*(P.length-1));
  const vs=P.map(p=>p.v),lo=Math.min(...vs),hi=Math.max(...vs),pad=(hi-lo)*.12||1,y0=lo-pad,y1=hi+pad;const px=(8+i*(600-16)/(P.length-1))/600,py=(200-8-(P[i].v-y0)/(y1-y0)*184)/200;
  const cur=$('#fxcur'),dot=$('#fxdot'),tip=$('#fxtip');cur.style.display='';cur.setAttribute('x1',px*600);cur.setAttribute('x2',px*600);dot.style.display='';dot.style.left=px*100+'%';dot.style.top=py*100+'%';
@@ -446,11 +493,11 @@ function detail0(t,k){
  else if(k==='flight')h+=flightSec(t);
  else if(k==='hotel')h+=hotelSec(t);
  else if(k==='weather'){const ws=days.map(d=>({d,st:stopOn(t,d),...wx(stopOn(t,d),d)}));const mn=Math.min(...ws.map(w=>w.lo))-2,mx=Math.max(...ws.map(w=>w.hi))+2;
-  const tips=[];if(Math.min(...ws.map(w=>w.lo))<6)tips.push('아침저녁이 추워요. 두꺼운 외투를 챙기세요.');if(ws.some(w=>w.k==='rain'))tips.push('비 예보가 있는 날이 있어요. 접이식 우산을 챙기세요.');if(Math.max(...ws.map(w=>w.hi))>30)tips.push('한낮 기온이 30도를 넘어요. 선크림과 물을 챙기세요.');
-  h+=`<div class="dh"><h2>여행 기간 날씨</h2></div>${tips.map(x=>`<p class="chip a" style="white-space:normal;margin:4px 6px 4px 0;padding:6px 12px">${x}</p>`).join('')}<div style="margin-top:10px">${ws.map(w=>`<div class="wrow"><span class="nw"><b>${mdw(w.d)}</b></span><span class="wc mut">${esc(w.st.c)}</span>${ico(w.k)}<div><div class="trk"><i style="left:${(w.lo-mn)/(mx-mn)*100}%;right:${100-(w.hi-mn)/(mx-mn)*100}%"></i></div><small class="mut">${WXN[w.k]} · ${deg(w.lo)} / ${deg(w.hi)}</small></div><span class="mut num" style="text-align:right">☂ ${w.pop}%</span></div>`).join('')}</div><p class="note">평년 기후를 바탕으로 만든 예시예요. 실제 서비스는 출발 2주 전부터 날씨 API의 실제 예보로 바뀌어요.</p>`}
+  const tips=[];if(Math.min(...ws.map(w=>w.lo))<6)tips.push('아침저녁이 추워요. 두꺼운 외투를 챙기세요.');if(ws.some(w=>w.k==='rain'))tips.push('비 예보가 있는 날이 있어요. 접이식 우산을 챙기세요.');if(ws.some(w=>w.k==='snow'))tips.push('눈 예보가 있어요. 미끄럽지 않은 신발을 챙기세요.');if(Math.max(...ws.map(w=>w.hi))>30)tips.push('한낮 기온이 30도를 넘어요. 선크림과 물을 챙기세요.');
+  h+=`<div class="dh"><h2>여행 기간 날씨</h2></div>${tips.map(x=>`<p class="chip a" style="white-space:normal;margin:4px 6px 4px 0;padding:6px 12px">${x}</p>`).join('')}<div style="margin-top:10px">${ws.map(w=>`<div class="wrow"><span class="nw"><b>${mdw(w.d)}</b></span><span class="wc mut">${esc(w.st.c)}</span>${ico(w.k)}<div><div class="trk"><i style="left:${(w.lo-mn)/(mx-mn)*100}%;right:${100-(w.hi-mn)/(mx-mn)*100}%"></i></div><small class="mut">${WXN[w.k]} · ${deg(w.lo)} / ${deg(w.hi)}${LIVE?` · <span class="wsrc ${w.src}">${WXS[w.src]}</span>`:''}</small></div><span class="mut num" style="text-align:right">☂ ${w.pop}%</span></div>`).join('')}</div><p class="note">${LIVE?`16일 안쪽은 실제 예보, 지난 날짜는 관측 기록이에요. 그보다 먼 날짜는 평년 기후로 추정한 값이라, 출발이 가까워지면 예보로 바뀌어요. 날씨 데이터: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a> (CC BY 4.0)`:'평년 기후를 바탕으로 만든 예시예요. 실제 서비스는 출발 2주 전부터 날씨 API의 실제 예보로 바뀌어요.'}</p>`}
  else if(k==='fx'){const cu=curs(t);h+=`<div class="dh"><h2>환율</h2></div>`+(cu.length?`<p class="mut">여행지에서 쓰는 통화예요. 금액을 입력하면 바로 바꿔 계산해요.</p><div class="fx">${cu.map(c=>{const u=fxu(c);return `<div class="fxc"><div class="sub">${CURN[c]||c}</div><div class="big num">${u.toLocaleString()} ${c} = ${won(FXR[c]*u)}</div>
   <div class="conv"><input inputmode="decimal" data-fx="${c}:k" value="100000" aria-label="원화"><span class="mut">⇄</span><input inputmode="decimal" data-fx="${c}:l" value="${(100000/FXR[c]).toFixed(ZD.has(c)?0:2)}" aria-label="${c}"></div><div class="sub" style="display:flex;justify-content:space-between;margin-top:4px"><span>KRW</span><span>${c}</span></div>
-  <div class="sub" style="margin-top:10px">1인 경비 ${won(totK(t)/Math.max(1,okM(t).length))} ≈ ${money(fromK(totK(t)/Math.max(1,okM(t).length),c),c)}</div></div>`}).join('')}</div>${fxChart(cu)}<p class="note">예시 환율이에요. 실제 서비스에서는 환율 API로 매일 갱신해요.</p>`:'<p class="empty">국내 여행이라 환전이 필요 없어요.</p>')}
+  <div class="sub" style="margin-top:10px">1인 경비 ${won(totK(t)/Math.max(1,okM(t).length))} ≈ ${money(fromK(totK(t)/Math.max(1,okM(t).length),c),c)}</div></div>`}).join('')}</div>${fxChart(cu)}<p class="note">${fxNote()}</p>`:'<p class="empty">국내 여행이라 환전이 필요 없어요.</p>')}
  else if(k==='sched')h+=sched(t,days);
  else if(k==='budget')h+=budget(t);
  else if(k==='pack'){const n=t.pack.filter(p=>p.d).length;h+=`<div class="dh"><h2>준비물</h2><span class="chip t">${n}/${t.pack.length} 완료</span><button class="btn sm ac" data-act="packsug">${ic('star',14)}이 여행에 맞게 추천받기</button></div><div class="bar" style="margin:10px 0 6px"><i style="width:${t.pack.length?n/t.pack.length*100:0}%"></i></div>${t.pack.map((p,i)=>`<div class="ck ${p.d?'d':''}"><input type="checkbox" id="pk${i}" data-pk="${i}" ${p.d?'checked':''}><label for="pk${i}" style="flex:1;color:var(--ink);font-size:15.5px;font-weight:400;display:block"><span>${esc(p.x)}</span></label><button type="button" class="del" data-dp="${i}" aria-label="삭제">${ic('x',16)}</button></div>`).join('')}<form class="add" id="packF" style="grid-template-columns:minmax(0,1fr) auto"><input id="pX" placeholder="준비물 추가 (예: 상비약)" required aria-label="준비물"><button class="btn ac">추가</button></form>`}
@@ -621,7 +668,7 @@ function budget(t){if(S.expD===undefined||(S.expD&&(S.expD<t.start||S.expD>t.end
   return `<div class="exi ${e.done?'done':''}"><div class="exh"><span class="chip">${e.cat}</span><span class="chip ${e.pm==='현금'?'a':'t'}">${e.pm||'카드'}</span><b>${esc(e.x)}</b><span class="amt">${money(e.a,e.cur)}${e.cur!==S.bc?`<small>≈ ${fm(k)}</small>`:''}</span></div>
   ${solo?`<div class="exs">${dlab(t,e.d)}</div>`:`<div class="exs"><em>${esc(mName(t,e.payer))}</em> 결제 · ${n}명이 나눔 · 1인 ${money(each,e.cur)} · ${dlab(t,e.d)}</div>${debt.length?`<div class="exs">${debt.map(id=>`${esc(mName(t,id))} → ${esc(mName(t,e.payer))} <em class="nw">${money(each,e.cur)}${e.cur!==S.bc?' (≈ '+fm(toK(each,e.cur))+')':''}</em>`).join('<br>')}</div>`:''}`}
   <div class="exa">${solo?'':`<button class="btn sm" data-xdone="${e.id}">${e.done?'정산 완료됨 · 되돌리기':'이 항목 정산 완료'}</button>`}<button class="del" data-dx="${e.id}" aria-label="삭제">${ic('x',16)}</button></div></div>`}).join('')||'<p class="empty">아직 내역이 없어요. 왼쪽에서 추가하세요.</p>';
- return h+`</div><p class="note">외화 금액은 예시 환율로 원화 환산해요.</p></div></div>`}
+ return h+`</div><p class="note">외화 금액은 ${FXL?`${FXL.date} 기준 환율`:'예시 환율'}로 원화 환산해요.</p></div></div>`}
 
 /* 날짜 선택 팝업 */
 const dbtn=(key,label,sub='',icn='cal')=>`<button type="button" class="dbtn" data-cal="${key}">${ic(icn,16)}<span>${label}</span>${sub?`<small>${sub}</small>`:''}</button>`;
@@ -1021,5 +1068,6 @@ document.addEventListener('touchmove',e=>{if(DG&&DG.on)e.preventDefault()},{pass
 document.addEventListener('contextmenu',e=>{if(e.target.closest('.ev'))e.preventDefault()});
 if(!D.v4){D.trips.forEach(t=>{if(t.fbook?.od||t.hbook)autoEv(t)});D.v4=1}
 render();
+loadFX();
 if(moved)toast(`날짜가 지난 여행 ${moved}개를 여행 돌아보기로 옮겼어요`);
 }

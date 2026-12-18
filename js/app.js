@@ -516,7 +516,7 @@ function detail0(t,k){
   <div class="twocol" style="margin-top:14px"><div><h3 style="font-size:19px;margin-bottom:8px">여행 일기</h3>
   <form class="jform" id="jF"><textarea id="jT" placeholder="${done?'기억에 남는 순간을 적어 보세요':'지금 이 순간을 남겨 보세요 (예: 첫 끼는 이치란 라멘!)'}" aria-label="기록 내용"></textarea><div class="jprev" id="jPrev">${S.jPic?`<img src="${esc(S.jPic)}" alt="첨부 사진">`:''}</div>
   <div class="jrow"><input type="hidden" id="jD" value="${S.jD}">${dbtn('jr',mdw(S.jD))}<input type="hidden" id="jTm" value="${S.jTm||nowT()}"><span class="jtm ${S.jNoT?'off':''}">${dbtn('tm:jTm',shw(S.jTm||nowT()),'','clk')}</span><label class="tog"><input type="checkbox" id="jNoT" ${S.jNoT?'checked':''}>시간 없이</label><label class="btn sm" style="cursor:pointer">${ic('img',16)}사진<input type="file" id="jPic" accept="image/*" style="display:none"></label><span style="flex:1"></span><button class="btn ac">기록하기</button></div></form>
-  ${js.length>1?`<div class="jsort"><div class="seg"><button class="${up?'':'on'}" data-jsort="time">시간순</button><button class="${up?'on':''}" data-jsort="up">업로드순</button></div><button class="btn sm" data-jsort="dir" aria-label="순서 바꾸기">${JO>0?'최신 먼저 ↓':'오래된 먼저 ↑'}</button></div>`:''}
+  ${js.length>1?`<div class="jsort"><div class="seg"><button class="${up?'':'on'}" data-jsort="time">시간순</button><button class="${up?'on':''}" data-jsort="up">업로드순</button></div><div class="seg"><button class="${JO>0?'on':''}" data-jsort="new">최신순</button><button class="${JO>0?'':'on'}" data-jsort="old">오래된순</button></div></div>`:''}
   ${tl||'<p class="empty" style="margin-top:14px">아직 기록이 없어요. 첫 기록을 남겨 보세요.</p>'}</div>
   <div><h3 style="font-size:17px;margin:6px 0">${done?'별점':'지금까지의 별점'}</h3><div class="stars">${[1,2,3,4,5].map(x=>`<button class="${x<=(t.rate||0)?'on':''}" data-rate="${x}" aria-label="${x}점">★</button>`).join('')}</div>
   <label style="margin-top:16px">한 줄 요약<textarea id="memo" style="min-height:80px" placeholder="이 여행을 한 줄로 남긴다면?">${esc(t.memo||'')}</textarea></label>
@@ -830,7 +830,16 @@ function render(){if(S.cp)closePop();side();top();if(LOGIN)setTimeout(gate,0);co
  if(w){if(S.tts){w.scrollTop=S.tts[0];w.scrollLeft=S.tts[1]}else{const f=S.focus;const first=t0=>T().ev.filter(e=>e.d===t0).sort((a,b)=>tm(a.s)-tm(b.s))[0];const NI=nowInfo(),fe=f&&first(f);w.scrollTop=f&&f===NI.d?Math.max(0,NI.m/30*RH-RH*4):fe?Math.max(0,tm(fe.s)/30*RH-RH*2):7*2*RH;const col=f&&w.querySelector(`[data-col="${f}"]`);w.scrollLeft=col?Math.max(0,col.offsetLeft-w.querySelector('.axis').offsetWidth):0;if(f)v.scrollTop=w.offsetTop-80}
   w.addEventListener('scroll',()=>{S.tts=[w.scrollTop,w.scrollLeft]})}
  else v.scrollTop=ky??0;
- drawRoute();save();if(S.view==='past')drawWorld();if(S.view==='trip'&&S.sec==='docs'){const t=T();if(t)drawDocs(t)}setupTabs()}
+ drawRoute();save();navPush();if(S.view==='past')drawWorld();if(S.view==='trip'&&S.sec==='docs'){const t=T();if(t)drawDocs(t)}setupTabs()}
+/* 뒤로가기·앞으로가기: 화면(대시보드·섹션·여행·돌아보기·설정)이 바뀔 때마다 브라우저 기록에 남겨요 */
+const NAV={k:null};const navSt=()=>({tn:1,v:S.view,id:S.id||'',sec:S.sec||''});
+function navPush(){if(S.boot)return;const st=navSt(),k=JSON.stringify(st);if(k===NAV.k)return;try{if(NAV.k===null||(history.state&&history.state.tn&&JSON.stringify(history.state)===k))history.replaceState(st,'');else history.pushState(st,'')}catch(e){}NAV.k=k}
+addEventListener('popstate',e=>{const st=e.state;if(!st||!st.tn)return;
+ /* 창(모달)이나 날짜 선택이 열려 있으면 뒤로가기는 그것만 닫고 화면은 그대로 */
+ if(S.cp||$('#ov').classList.contains('on')){if(S.cp)closePop();if($('#ov').classList.contains('on'))closeM();try{history.pushState(JSON.parse(NAV.k),'')}catch(e){}return}
+ S.view=st.v;S.id=st.id||S.id;S.sec=st.sec||'';S.tts=null;S.focus='';if(S.sec==='sched'){const t=T(),n=t&&nowInfo(t);if(t&&n.d>=t.start&&n.d<=t.end){S.focus=n.d;S.vday=n.d}}
+ if(S.view==='trip'&&!D.trips.some(t=>t.id===S.id)){Object.assign(S,home());S.sec=''}
+ NAV.k=JSON.stringify(navSt());render()});
 const ro=new ResizeObserver(()=>drawRoute());ro.observe($('#view'));
 const toast=(m,act,fn)=>{const e=$('#toast');e.textContent=m;e.style.pointerEvents='none';if(act){const b=document.createElement('button');b.className='ta';b.textContent=act;b.onclick=()=>{e.classList.remove('on');fn()};e.append(b);e.style.pointerEvents='auto'}e.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>{e.classList.remove('on');e.style.pointerEvents='none'},act?6000:2600)};
 const copy=(txt,msg)=>{try{navigator.clipboard.writeText(txt).then(()=>toast(msg),()=>toast('복사가 막혔어요: '+txt.slice(0,60)))}catch(e){toast('복사가 막혔어요')}};
@@ -931,7 +940,7 @@ document.addEventListener('click',e=>{
  if(d.route)return routeModal(t,d.route);
  if(d.fxc){S.fxc=d.fxc;S.ks=1;return render()}
  if(d.fxr){S.fxr=d.fxr;S.ks=1;return render()}
- if(d.jsort){if(d.jsort==='dir')D.set.jold=!D.set.jold;else D.set.jsort=d.jsort;S.ks=1;return render()}
+ if(d.jsort){if(d.jsort==='new'||d.jsort==='old')D.set.jold=d.jsort==='old';else D.set.jsort=d.jsort;S.ks=1;return render()}
  if(d.lay){if(d.lay==='on'){S.lay=true}else if(d.lay==='off'){S.lay=false;toast('배치를 저장했어요. 모든 여행 대시보드에 똑같이 적용돼요')}else if(d.lay==='reset'){delete D.set.cardOrd;save();toast('기본 배치로 되돌렸어요')}S.ks=1;return render()}
  if(d.act==='rtapply'){const R=routeInfo(t,S.rtd),sg=R.sug;if(!sg?.ok)return;const snap=sg.plan.map(x=>{const e=t.ev.find(y=>y.id===x.id);return{id:x.id,s:e.s,e:e.e}});sg.plan.forEach(x=>{const e=t.ev.find(y=>y.id===x.id);e.s=ft(x.s);e.e=ft(Math.min(x.e,1439));e.auto=0});save();closeM();S.ks=1;render();
   toast('동선에 맞게 순서를 바꿨어요','되돌리기',()=>{snap.forEach(x=>{const e=t.ev.find(y=>y.id===x.id);if(e){e.s=x.s;e.e=x.e}});save();S.ks=1;render()});return}

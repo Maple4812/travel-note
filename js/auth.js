@@ -23,7 +23,8 @@
   // Supabase 사용자 정보를 앱에서 쓰기 좋은 모양으로 바꿔요
   function toUser(session) {
     if (!session) return null;
-    const u = session.user, m = u.user_metadata || {};
+    const u = session.user,
+      m = u.user_metadata || {};
     return {
       id: u.id,
       email: u.email || m.email || '',
@@ -33,22 +34,28 @@
     };
   }
 
-  const A = window.TN_AUTH = {
+  const A = (window.TN_AUTH = {
     ready: false,
     user: null,
-    providers: C.providers || ['google'],   // 로그인 창에 보일 버튼 (카카오는 비즈 앱 전환 후 config.js에 'kakao' 추가)
-    client: sb,   // 다음 단계(데이터 저장)에서 이 연결을 그대로 써요
+    providers: C.providers || ['google'], // 로그인 창에 보일 버튼 (카카오는 비즈 앱 전환 후 config.js에 'kakao' 추가)
+    client: sb, // 다음 단계(데이터 저장)에서 이 연결을 그대로 써요
     signIn(provider) {
-      return sb.auth.signInWithOAuth({
-        provider,
-        // 로그인 후 지금 보던 주소로 돌아와요 (Supabase의 Redirect URLs에 등록돼 있어야 해요)
-        options: { redirectTo: location.origin + location.pathname }
-      }).then(r => { if (r.error) throw r.error; });
+      return sb.auth
+        .signInWithOAuth({
+          provider,
+          // 로그인 후 지금 보던 주소로 돌아와요 (Supabase의 Redirect URLs에 등록돼 있어야 해요)
+          options: { redirectTo: location.origin + location.pathname }
+        })
+        .then(r => {
+          if (r.error) throw r.error;
+        });
     },
     signOut() {
-      return sb.auth.signOut().then(r => { if (r.error) throw r.error; });
+      return sb.auth.signOut().then(r => {
+        if (r.error) throw r.error;
+      });
     }
-  };
+  });
 
   function push(user) {
     A.user = user;

@@ -159,7 +159,6 @@ function top(){const t=T();let c='',a='';
  if(S.view==='trip'&&t){const sl=secList(t).find(s=>s[0]===S.sec);c=`${t.status==='done'?'여행 돌아보기':'계획 중'} / <b>${esc(t.title)}</b>${sl?' / '+sl[1]:''}`;
   a=t.status==='done'?`<button class="btn sm" data-act="shareM">${ic('share',16)}내 여행 공유</button>`:`<button class="btn sm ac" data-act="invite">${ic('user',16)}공유</button>`}
  else c=`<b>${{new:'새 여행 계획하기',past:'여행 돌아보기',settings:'설정'}[S.view]}</b>`;
- a=`<button class="btn sm qsbtn" data-act="qs" title="빠른 검색 (${/Mac|iP/.test(navigator.platform)?'⌘':'Ctrl'}+K)" aria-label="빠른 검색">${ic('srch',16)}<span class="hide-s">검색</span></button>`+a;
  $('#crumb').innerHTML=c;$('#tact').innerHTML=a}
 
 
@@ -336,7 +335,7 @@ function tripView(){const t=T();if(!t){S.view='past';return pastView()}
  const plan=t.status==='plan';
  return `${vw?`<div class="wrap" style="padding-bottom:0">${vw}</div>`:''}<section class="hero"><div class="hrow"><div style="flex:1 1 320px"><h1>${esc(t.title)}</h1><div class="meta"><span class="nw">${mdw(t.start)} – ${mdw(t.end)}</span><span>${t.stops.map(s=>esc(s.c)).join(' · ')}</span>${plan?`<b>${diff(TODAY,t.start)>0?'D-'+diff(TODAY,t.start):'여행 중'}</b>`:'<span>다녀온 여행</span>'}</div></div>
  <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><div class="avs">${t.members.map(m=>avatar(t,m)).join('')}</div>${plan?`<button class="btn" data-act="invite">${ic('user',16)}공유</button>`:`<button class="btn" data-act="unfinish">${ic('undo',16)}계획 중으로 되돌리기</button><button class="btn" data-act="replan">이 여행으로 새 계획</button>`}<button class="btn" data-act="cover" title="대표 사진">${ic('img',16)}<span class="hide-s">대표 사진</span></button><button class="btn dg" data-act="deltrip" aria-label="여행 삭제" title="여행 삭제">${ic('trash',16)}<span class="hide-s">삭제</span></button></div></div>${glance(t)}</section>
- <div class="wrap">${plan?nowPanel(t):''}${S.lay?'':sumLine(t)}${t.auto&&!plan?`<div class="banner"><span>여행 날짜가 지나서 여행 돌아보기로 옮겼어요. 별점과 메모를 남겨 보세요.</span><button class="btn sm" data-act="unfinish">계획 중으로 되돌리기</button></div>`:''}<div class="layb ${S.lay?'on':''}">${S.lay?`<span>${ic('star',15)}카드를 끌어서 순서를 바꾸세요. 편집하는 동안은 카드 크기를 같게 보여 드려요. 모든 여행에 똑같이 적용돼요.</span><span class="sp"></span><button class="btn sm" data-lay="reset">기본 배치로</button><button class="btn sm ac" data-lay="off">완료</button>`:`<span class="sp"></span><button class="btn sm ghost" data-lay="on">${ic('gear',15)}배치 바꾸기</button>`}</div>${dashGrid(t)}${plan?`<p class="note">항공권·숙소·날씨·환율은 시제품용 예시 데이터예요. 날짜가 지나면 자동으로 여행 돌아보기로 옮겨져요. <button class="btn sm" data-act="finish" style="margin-left:8px">지금 여행 완료로 표시</button>${(()=>{const n=nowInfo(t);return n.d<t.start||n.d>t.end?` <button class="btn sm" data-act="simon" style="margin-left:4px">여행 중 화면 미리 보기</button>`:''})()}</p>`:''}</div>`}
+ <div class="wrap">${plan?nowPanel(t):''}${t.auto&&!plan?`<div class="banner"><span>여행 날짜가 지나서 여행 돌아보기로 옮겼어요. 별점과 메모를 남겨 보세요.</span><button class="btn sm" data-act="unfinish">계획 중으로 되돌리기</button></div>`:''}<div class="layb ${S.lay?'on':''}">${S.lay?`<span>${ic('star',15)}카드를 끌어서 순서를 바꾸세요. 편집하는 동안은 카드 크기를 같게 보여 드려요. 모든 여행에 똑같이 적용돼요.</span><span class="sp"></span><button class="btn sm" data-lay="reset">기본 배치로</button><button class="btn sm ac" data-lay="off">완료</button>`:`<button type="button" class="sq slq" data-act="qs" title="빠른 검색 (Ctrl+K)">${ic('srch',15)}<span>찾기</span><kbd>${/Mac|iP/.test(navigator.platform)?'⌘':'Ctrl'} K</kbd></button><span class="sp"></span><button class="btn sm ghost" data-lay="on">${ic('gear',15)}배치 바꾸기</button>`}</div>${dashGrid(t)}${plan?`<p class="note">항공권·숙소·날씨·환율은 시제품용 예시 데이터예요. 날짜가 지나면 자동으로 여행 돌아보기로 옮겨져요. <button class="btn sm" data-act="finish" style="margin-left:8px">지금 여행 완료로 표시</button>${(()=>{const n=nowInfo(t);return n.d<t.start||n.d>t.end?` <button class="btn sm" data-act="simon" style="margin-left:4px">여행 중 화면 미리 보기</button>`:''})()}</p>`:''}</div>`}
 
 /* 대시보드: 즐겨찾기 카드는 위로, 접어 둔 카드는 아래 한 줄로 (모든 여행에 똑같이 적용) */
 function dashGrid(t){if(S.lay)return `<div class="grid editing" id="cgrid">${cards(t)}</div>`;
@@ -345,21 +344,6 @@ function dashGrid(t){if(S.lay)return `<div class="grid editing" id="cgrid">${car
  return `${fav.length?`<h3 class="gh">${ic('star',15)}즐겨찾기</h3><div class="grid">${cards(t,fav)}</div>${rest.length?'<h3 class="gh">전체</h3>':''}`:''}
  ${rest.length?`<div class="grid" id="cgrid">${cards(t,rest,fav.length)}</div>`:''}
  ${fold.length?`<div class="folds"><span class="mut">접어 둔 카드</span>${fold.map(k=>{const[,l,i]=SECM[k];return `<span class="fchip"><button type="button" data-sec="${k}">${ic(i,14)}${l}</button><button type="button" class="cbt" data-fold="${k}" title="펼치기" aria-label="${l} 펼치기">+</button></span>`}).join('')}</div>`:''}`}
-/* 상황별 요약 줄: 여행 전 / 여행 중 / 다녀온 뒤에 따라 지금 필요한 것만 */
-function sumLine(t){const n=nowInfo(t),done=t.status==='done',during=!done&&n.d>=t.start&&n.d<=t.end,days=span(t.start,t.end),cu=curs(t),C=[];
- const fx=()=>{if(cu.length){const c=cu[0],u=fxu(c);C.push(['fx','fx',`${u.toLocaleString()} ${c} = ${won(FXR[c]*u)}`])}};
- const unset=t.exp.filter(e=>!e.done&&(e.split||[]).some(x=>x!==e.payer)).length;
- if(done){C.push(['budget','won',`총 경비 ${won(totK(t))}`]);if(okM(t).length>1)C.push(['budget','chk',unset?`정산 남음 ${unset}건`:'정산 완료',unset>0]);
-  C.push(['review','pen',`기록 ${(t.jr||[]).length}개 · 사진 ${allPics(t).length}장`]);C.push(['review','star',t.rate?'★'.repeat(t.rate):'별점 남기기',!t.rate])}
- else if(during){const w=wx(stopOn(t,n.d),n.d),sp=t.exp.filter(e=>e.d===n.d).reduce((a,e)=>a+toK(e.a,e.cur),0),jn=(t.jr||[]).filter(j=>j.d===n.d).length;
-  C.push(['weather','wx',`오늘 ${esc(stopOn(t,n.d).c)} ${WXN[w.k]} ${deg(w.lo)}/${deg(w.hi)}`]);C.push(['budget','won',`오늘 쓴 돈 ${won(sp)}`]);fx();C.push(['review','pen',jn?`오늘 기록 ${jn}개`:'오늘 기록 남기기',!jn])}
- else{const dd=diff(TODAY,t.start),left=t.pack.filter(p=>!p.d).length,empty=days.filter(d=>!t.ev.some(e=>e.d===d&&!e.auto)).length;
-  C.push(['dates','cal',dd>0?`출발 D-${dd}`:'오늘 출발']);
-  C.push(['flight','pl',Object.keys(t.fbook||{}).length?'항공권 예약됨':'항공권 미정',!Object.keys(t.fbook||{}).length]);
-  C.push(['hotel','bed',Object.keys(t.hbook||{}).length?'숙소 예약됨':'숙소 미정',!Object.keys(t.hbook||{}).length]);
-  if(dd<=15){const w=wx(t.stops[0],t.start);C.push(['weather','wx',`첫날 ${esc(t.stops[0].c)} ${deg(w.lo)}/${deg(w.hi)}`])}
-  fx();C.push(['sched','clk',empty?`일정 빈 날 ${empty}일`:'모든 날 일정 있음',empty>0]);C.push(['pack','chk',t.pack.length?left?`준비물 ${left}개 남음`:'준비물 다 챙김':'준비물 목록 만들기',left>0||!t.pack.length])}
- return `<nav class="sline" aria-label="한눈에 보기">${C.map(([k,i,x,w])=>`<button type="button" class="sq ${w?'w':''}" data-sec="${k}">${ic(i,15)}<span>${x}</span></button>`).join('')}<button type="button" class="sq slq" data-act="qs" title="빠른 검색 (Ctrl+K)">${ic('srch',15)}<span>찾기</span><kbd>${/Mac|iP/.test(navigator.platform)?'⌘':'Ctrl'} K</kbd></button></nav>`}
 const allPics=t=>[...(t.pics||[]),...(t.jr||[]).filter(j=>j.pic).map(j=>j.pic)];
 function glance(t){const days=span(t.start,t.end),segs=[];days.forEach(d=>{const s=stopOn(t,d),k=s.co+s.c;if(segs.length&&segs.at(-1).k===k)segs.at(-1).n++;else segs.push({k,s,n:1})});
  const band=segs.map((g,i)=>`<div class="gb" style="grid-column:span ${g.n};--c:${ci(g.s).cl};--i:${i}" title="${esc(g.s.c)} · ${g.n}일"><b>${esc(g.s.c)}</b>${g.n>1?`<small>${g.n}일</small>`:''}</div>`).join('');
@@ -872,17 +856,19 @@ function qsItems(){const out=[],t=S.view==='trip'?T():null,add=o=>out.push(o);
  return out}
 const QS={on:false,i:0,list:[]};
 function qsOpen(){if(QS.on)return;closeM();QS.on=true;QS.i=0;let el=$('#qs');if(!el){el=document.createElement('div');el.id='qs';el.className='qs';document.body.append(el)}
- el.innerHTML=`<div class="qsb" role="dialog" aria-label="빠른 검색"><div class="qsi">${ic('srch',18)}<input id="qsIn" placeholder="섹션, 일정, 경비, 기록, 여행 이름…" autocomplete="off" aria-label="검색어"><kbd>Esc</kbd></div><div class="qsl" id="qsL" role="listbox"></div><div class="qsf mut"><span>↑↓ 이동</span><span>Enter 열기</span><span>초성 검색 OK (예: ㅎㅇ → 환율)</span></div></div>`;
+ el.innerHTML=`<div class="qsb" role="dialog" aria-label="빠른 검색"><div class="qsi">${ic('srch',18)}<input id="qsIn" placeholder="섹션, 일정, 경비, 기록, 여행 이름…" autocomplete="off" aria-label="검색어"><kbd>Esc</kbd></div><div class="qsl" id="qsL" role="listbox"></div><div class="qsf mut"><span>방향키 이동</span><span>Enter 열기</span><span>초성 검색 OK (예: ㅎㅇ → 환율)</span></div></div>`;
  el.classList.add('on');const inp=$('#qsIn');inp.addEventListener('input',()=>{QS.i=0;qsDraw()});inp.addEventListener('keydown',qsKey);qsDraw();setTimeout(()=>inp.focus(),0)}
 function qsClose(){QS.on=false;const el=$('#qs');if(el)el.classList.remove('on')}
-function qsDraw(){const raw=$('#qsIn').value.trim(),q=qnorm(raw),all=qsItems();let L=all.filter(o=>q?qsMatch(q,o.kw):!o.c);
+function qsDraw(){const raw=$('#qsIn').value.trim(),q=qnorm(raw),all=qsItems();let L=all.filter(o=>q?qsMatch(q,o.kw):!o.c);if(!q){let tn=0;L=L.filter(o=>o.g!=='여행'||++tn<=6)}
  if(q){const cnt={};L=L.filter(o=>(cnt[o.g]=(cnt[o.g]||0)+1)<=6).slice(0,40)}
  QS.list=L;if(QS.i>=L.length)QS.i=0;let g='',hs='';
  const hl=s=>{if(!raw)return esc(s);const i=s.toLowerCase().indexOf(raw.toLowerCase());return i<0?esc(s):esc(s.slice(0,i))+'<mark>'+esc(s.slice(i,i+raw.length))+'</mark>'+esc(s.slice(i+raw.length))};
- L.forEach((o,n)=>{if(o.g!==g){g=o.g;hs+=`<div class="qsg">${g}</div>`}hs+=`<button type="button" class="qso ${n===QS.i?'on':''}" data-qs="${n}" role="option" aria-selected="${n===QS.i}">${ic(o.i,16)}<span><b>${hl(o.l)}</b>${o.sub?`<small>${esc(o.sub)}</small>`:''}</span></button>`});
+ const grid=!q;L.forEach((o,n)=>{if(o.g!==g){if(grid&&g)hs+='</div>';g=o.g;hs+=`<div class="qsg">${g}</div>`+(grid?'<div class="qsgr">':'')}hs+=`<button type="button" class="qso ${grid?'tile':''} ${n===QS.i?'on':''}" data-qs="${n}" role="option" aria-selected="${n===QS.i}">${ic(o.i,grid?20:16)}<span><b>${hl(o.l)}</b>${o.sub&&!grid?`<small>${esc(o.sub)}</small>`:''}</span></button>`});if(grid&&g)hs+='</div>';
  $('#qsL').innerHTML=hs||`<p class="empty" style="margin:18px">‘${esc(raw)}’에 맞는 결과가 없어요</p>`;const on=$('#qsL .qso.on');if(on)on.scrollIntoView({block:'nearest'})}
 function qsGo(n){const o=QS.list[n];if(!o)return;qsClose();if(o.nav)return o.go();o.go();S.ks=0;render()}
-function qsKey(e){if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();const n=QS.list.length;if(!n)return;QS.i=(QS.i+(e.key==='ArrowDown'?1:-1)+n)%n;qsDraw()}
+function qsKey(e){if(/^Arrow(Down|Up|Left|Right)$/.test(e.key)){const grid=!$('#qsIn').value.trim();if(!grid&&/Left|Right/.test(e.key))return;e.preventDefault();const n=QS.list.length;if(!n)return;let st=/Down|Right/.test(e.key)?1:-1;
+  if(grid&&/Up|Down/.test(e.key)){const cur=$('#qsL .qso.on'),gr=cur&&cur.parentElement,cols=gr?getComputedStyle(gr).gridTemplateColumns.split(' ').length:1;st*=cols;const nx=QS.i+st;if(nx<0||nx>=n)st=st>0?1:-1;else{QS.i=nx;return qsDraw()}}
+  QS.i=(QS.i+st+n)%n;qsDraw()}
  else if(e.key==='Enter'){if(e.isComposing)return;e.preventDefault();qsGo(QS.i)}else if(e.key==='Escape'){e.preventDefault();e.stopPropagation();qsClose()}}
 document.addEventListener('click',e=>{if(!QS.on)return;const o=e.target.closest('[data-qs]');if(o){e.stopPropagation();return qsGo(+o.dataset.qs)}if(e.target.id==='qs'){e.stopPropagation();qsClose()}},true);
 document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&!e.altKey&&e.key.toLowerCase()==='k'){if(S.boot||$('#gate'))return;e.preventDefault();QS.on?qsClose():qsOpen()}

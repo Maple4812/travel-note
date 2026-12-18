@@ -455,7 +455,7 @@ const fxFmt=v=>v>=100?Math.round(v).toLocaleString()+'원':v.toFixed(2)+'원';
 function fxChart(cu){if(!cu.length)return '';if(!cu.includes(S.fxc))S.fxc=cu[0];const c=S.fxc,r=FXR_RANGE.some(x=>x[0]===S.fxr)?S.fxr:'1m',u=fxu(c);
  const LV=LIVE&&fxLive(c,r),wait=LIVE&&!LV&&FXSI.has(c+'|'+r);
  if(wait)return `<section class="fxch"><div class="fxh"><div><h3>최근 환율 흐름</h3></div></div><p class="mut" style="padding:40px 0;text-align:center">환율 흐름을 불러오는 중…</p></section>`;
- const P=LV?LV.P:fxSeries(c,r);S.fxP={P,r};
+ let P=LV?LV.P:fxSeries(c,r);if(LV&&FXL&&FXR[c]){const now={v:FXR[c]*u,t:pd(FXL.date).getTime()};P=P.at(-1).t<now.t?[...P,now]:P.at(-1).t===now.t?[...P.slice(0,-1),now]:P}S.fxP={P,r};
  const vs=P.map(x=>x.v),lo=Math.min(...vs),hi=Math.max(...vs),pad=(hi-lo)*.12||1,y0=lo-pad,y1=hi+pad,W=600,H=200,L=8,Rr=8;
  const X=i=>L+i*(W-L-Rr)/(P.length-1),Y=v=>H-8-(v-y0)/(y1-y0)*(H-16);const line=P.map((x,i)=>`${i?'L':'M'}${X(i).toFixed(1)},${Y(x.v).toFixed(1)}`).join('');
  const ch=(P.at(-1).v-P[0].v)/P[0].v*100,up=ch>=0;const hiI=vs.indexOf(hi),loI=vs.indexOf(lo);
@@ -953,8 +953,8 @@ document.addEventListener('click',e=>{
  if(d.rmstop){t.stops.splice(+d.rmstop,1);t.stops[0].from=t.start;t.stops.at(-1).to=t.end;t.hbook={};t.hsw={};if(t.fp){t.fp.to=mainAps(t.stops[0])[0];t.fp.back=mainAps(t.stops.at(-1))[0]}autoEv(t);return render()}
  if(d.dx){t.exp=t.exp.filter(x=>x.id!==d.dx);return render()}
  if(d.dp){t.pack.splice(+d.dp,1);return render()}
- if(d.dj){t.jr=(t.jr||[]).filter(x=>x.id!==d.dj);return render()}
- if(d.dpic){t.pics.splice(+d.dpic,1);return render()}
+ if(d.dj){if(!d.ok)return modal(`<h3>이 기록을 정말 삭제하시겠습니까?</h3><p class="mut">삭제하면 되돌릴 수 없어요.</p><div class="mf"><button class="btn" data-act="close">취소</button><button class="btn ac" style="background:var(--red);border-color:var(--red)" data-dj="${d.dj}" data-ok="1">삭제</button></div>`);t.jr=(t.jr||[]).filter(x=>x.id!==d.dj);closeM();toast('기록을 삭제했어요');S.ks=1;return render()}
+ if(d.dpic){if(!d.ok)return modal(`<h3>이 사진을 정말 삭제하시겠습니까?</h3><p class="mut">삭제하면 되돌릴 수 없어요.</p><div class="mf"><button class="btn" data-act="close">취소</button><button class="btn ac" style="background:var(--red);border-color:var(--red)" data-dpic="${d.dpic}" data-ok="1">삭제</button></div>`);t.pics.splice(+d.dpic,1);closeM();toast('사진을 삭제했어요');S.ks=1;return render()}
  if(d.rate){t.rate=+d.rate;S.ks=1;return render()}
  if(d.unit){D.set.unit=d.unit;S.ks=1;return render()}
  if(d.thm){D.set.theme=d.thm;applyTheme();S.ks=1;toast(d.thm==='system'?'기기 설정을 따라가요':d.thm==='dark'?'다크 모드로 바꿨어요':'라이트 모드로 바꿨어요');return render()}

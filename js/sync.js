@@ -29,64 +29,89 @@
  * 그래서 이 기기에 저장된 여행 문서(IndexedDB) 같은 것과의 연결이 깨지지 않아요.
  */
 (function () {
-  const META_KEY = 'tripnote-sync-v1';          // 마지막으로 서버와 맞춘 상태
-  const DELAY = 150;                             // 일정 추가·드래그처럼 한 번에 끝나는 동작은 거의 바로 저장 (ms)
-  const TYPING_DELAY = 900;                      // 글자를 치는 중이면 모아서 저장 (ms)
-  const RT_DELAY = 100;                          // 실시간 알림이 몰려올 때 묶는 시간 (ms)
+  const META_KEY = 'tripnote-sync-v1'; // 마지막으로 서버와 맞춘 상태
+  const DELAY = 150; // 일정 추가·드래그처럼 한 번에 끝나는 동작은 거의 바로 저장 (ms)
+  const TYPING_DELAY = 900; // 글자를 치는 중이면 모아서 저장 (ms)
+  const RT_DELAY = 100; // 실시간 알림이 몰려올 때 묶는 시간 (ms)
   const SAMPLE = new Set(['jp26', 'bk25', 'eu24']); // 처음 열면 들어 있는 예시 여행 (기본으로 올리지 않아요)
 
-  let uid = null;          // 로그인한 사용자 id
+  let uid = null; // 로그인한 사용자 id
   let timer = null;
-  let running = false;     // 저장/불러오기 진행 중
-  let again = false;       // 진행 중에 또 바뀌면 끝난 뒤 한 번 더
-  let asked = false;       // 이번 로그인에서 '올릴까요?'를 이미 물었는지
+  let running = false; // 저장/불러오기 진행 중
+  let again = false; // 진행 중에 또 바뀌면 끝난 뒤 한 번 더
+  let asked = false; // 이번 로그인에서 '올릴까요?'를 이미 물었는지
   let pendingAsk = new Set(); // 지금 '올릴까요?' 창에 떠 있는 여행 (고르기 전에는 올리지 않아요)
   let lastErr = null;
-  let stopped = false;     // 로그아웃 중: 저장·실시간을 멈춰요
-  let pulled = false;      // 이번 로그인에서 서버 불러오기에 성공했는지
+  let stopped = false; // 로그아웃 중: 저장·실시간을 멈춰요
+  let pulled = false; // 이번 로그인에서 서버 불러오기에 성공했는지
 
   const sb = () => window.TN_AUTH && window.TN_AUTH.client;
   const app = () => window.TN_APP;
 
   // ---------- 마지막으로 맞춘 상태 기록 (사용자별) ----------
-  function loadMeta() { try { return JSON.parse(localStorage.getItem(META_KEY)) || {}; } catch (e) { return {}; } }
-  function saveMeta(m) { try { localStorage.setItem(META_KEY, JSON.stringify(m)); } catch (e) {} }
+  function loadMeta() {
+    try {
+      return JSON.parse(localStorage.getItem(META_KEY)) || {};
+    } catch (e) {
+      return {};
+    }
+  }
+  function saveMeta(m) {
+    try {
+      localStorage.setItem(META_KEY, JSON.stringify(m));
+    } catch (e) {}
+  }
   function known() {
     const m = loadMeta();
-    m[uid] = m[uid] || {};              // 여행:  { 여행 sid: hash }
-    m[uid + ':ev'] = m[uid + ':ev'] || {};   // 일정:  { 일정 sid: [여행 sid, hash] }
+    m[uid] = m[uid] || {}; // 여행:  { 여행 sid: hash }
+    m[uid + ':ev'] = m[uid + ':ev'] || {}; // 일정:  { 일정 sid: [여행 sid, hash] }
     m[uid + ':cat'] = m[uid + ':cat'] || {}; // 분류:  { 여행 sid: hash }
     m[uid + ':mem'] = m[uid + ':mem'] || {}; // 멤버:  { 멤버 sid: [여행 sid, hash] }
     m[uid + ':exp'] = m[uid + ':exp'] || {}; // 경비:  { 경비 sid: [여행 sid, hash] }
-    m[uid + ':jr'] = m[uid + ':jr'] || {};   // 기록:  { 기록 sid: [여행 sid, hash] }
-    m[uid + ':pk'] = m[uid + ':pk'] || {};   // 준비물: { 여행 sid: hash }
+    m[uid + ':jr'] = m[uid + ':jr'] || {}; // 기록:  { 기록 sid: [여행 sid, hash] }
+    m[uid + ':pk'] = m[uid + ':pk'] || {}; // 준비물: { 여행 sid: hash }
     m[uid + ':pic'] = m[uid + ':pic'] || {}; // 사진 목록: { 여행 sid: hash }
-    m[uid + ':ph'] = m[uid + ':ph'] || {};   // 서버에 있는 사진 파일: { 여행 sid: [사진이름…] }
+    m[uid + ':ph'] = m[uid + ':ph'] || {}; // 서버에 있는 사진 파일: { 여행 sid: [사진이름…] }
     return m;
   }
   // ---------- 사진 ----------
   const BUCKET = 'trip-photos';
   const isPic = v => typeof v === 'string' && v.startsWith('data:image/');
-  function chash(str) {   // 빠른 64비트 해시 (사진 내용 → 이름)
-    let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
-    for (let i = 0; i < str.length; i++) { const c = str.charCodeAt(i); h1 = Math.imul(h1 ^ c, 2654435761); h2 = Math.imul(h2 ^ c, 1597334677); }
+  function chash(str) {
+    // 빠른 64비트 해시 (사진 내용 → 이름)
+    let h1 = 0xdeadbeef,
+      h2 = 0x41c6ce57;
+    for (let i = 0; i < str.length; i++) {
+      const c = str.charCodeAt(i);
+      h1 = Math.imul(h1 ^ c, 2654435761);
+      h2 = Math.imul(h2 ^ c, 1597334677);
+    }
     h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
     h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
     return (h2 >>> 0).toString(16).padStart(8, '0') + (h1 >>> 0).toString(16).padStart(8, '0');
   }
   const EXT = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
   const picMime = v => (v.match(/^data:([^;,]+)/) || [])[1] || 'image/jpeg';
-  const picName = v => isPic(v) ? `${chash(v)}-${v.length.toString(36)}.${EXT[picMime(v)] || 'jpg'}` : null;
+  const picName = v =>
+    isPic(v) ? `${chash(v)}-${v.length.toString(36)}.${EXT[picMime(v)] || 'jpg'}` : null;
   // 이 여행에서 쓰는 사진 전부 { 사진이름: dataURL }
   function tripPics(t) {
     const o = {};
-    [...(t.pics || []), ...(t.jr || []).map(j => j.pic), t.coverPic].forEach(v => { const n = picName(v); if (n) o[n] = v; });
+    [...(t.pics || []), ...(t.jr || []).map(j => j.pic), t.coverPic].forEach(v => {
+      const n = picName(v);
+      if (n) o[n] = v;
+    });
     return o;
   }
-  let PICS = {};   // 불러오는 동안 쓰는 { 사진이름: dataURL }
+  let PICS = {}; // 불러오는 동안 쓰는 { 사진이름: dataURL }
 
-  const newId = () => (crypto.randomUUID ? crypto.randomUUID()
-    : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16); }));
+  const newId = () =>
+    crypto.randomUUID
+      ? crypto.randomUUID()
+      : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => {
+          const r = (Math.random() * 16) | 0;
+          return (c === 'x' ? r : (r & 3) | 8).toString(16);
+        });
 
   // ---------- 앱 데이터 ↔ 데이터베이스 행 ----------
   const COVER = { auto: 'auto', custom: 'pick', none: 'default' };
@@ -115,7 +140,12 @@
   }
   function stopRows(t, sid) {
     return (t.stops || []).map((s, i) => ({
-      trip_id: sid, position: i, country_code: s.co, city: s.c, date_from: s.from, date_to: s.to
+      trip_id: sid,
+      position: i,
+      country_code: s.co,
+      city: s.c,
+      date_from: s.from,
+      date_to: s.to
     }));
   }
   const hashOf = t => JSON.stringify([tripRow(t), stopRows(t, '')]);
@@ -126,31 +156,54 @@
   function eventRow(e) {
     const s = hm(e.s);
     let en = hm(e.e);
-    if (en <= s) en = s < '23:59' ? '23:59' : s;   // 끝이 시작보다 앞서면 자정까지로
+    if (en <= s) en = s < '23:59' ? '23:59' : s; // 끝이 시작보다 앞서면 자정까지로
     return {
-      day: e.d, start_time: s, end_time: en,
+      day: e.d,
+      start_time: s,
+      end_time: en,
       title: String(e.title || '제목 없는 일정').slice(0, 200),
-      category: e.cat || 'etc', location: e.loc || '', arrival_location: e.loc2 || null,
-      memo: e.memo || '', link: e.link || null, spot_key: e.sp || null, is_auto: false
+      category: e.cat || 'etc',
+      location: e.loc || '',
+      arrival_location: e.loc2 || null,
+      memo: e.memo || '',
+      link: e.link || null,
+      spot_key: e.sp || null,
+      is_auto: false
     };
   }
   const evHash = e => JSON.stringify(eventRow(e));
   function applyEvent(e, r) {
     Object.assign(e, {
-      sid: r.id, d: r.day, s: hm(r.start_time), e: hm(r.end_time), title: r.title, cat: r.category,
-      loc: r.location || '', memo: r.memo || ''
+      sid: r.id,
+      d: r.day,
+      s: hm(r.start_time),
+      e: hm(r.end_time),
+      title: r.title,
+      cat: r.category,
+      loc: r.location || '',
+      memo: r.memo || ''
     });
-    if (r.arrival_location) e.loc2 = r.arrival_location; else delete e.loc2;
-    if (r.link) e.link = r.link; else delete e.link;
-    if (r.spot_key) e.sp = r.spot_key; else delete e.sp;
+    if (r.arrival_location) e.loc2 = r.arrival_location;
+    else delete e.loc2;
+    if (r.link) e.link = r.link;
+    else delete e.link;
+    if (r.spot_key) e.sp = r.spot_key;
+    else delete e.sp;
     return e;
   }
   const localId = () => Math.random().toString(36).slice(2, 9);
-  const catRows = (t, sid) => (t.cats || []).map(c => ({ trip_id: sid, key: c.k, name: c.n, color: c.c || '#16808f' }));
+  const catRows = (t, sid) =>
+    (t.cats || []).map(c => ({ trip_id: sid, key: c.k, name: c.n, color: c.c || '#16808f' }));
   const catHash = t => JSON.stringify(catRows(t, ''));
 
   // 준비물: 목록 통째로
-  const packRows = (t, sid) => (t.pack || []).map((p, i) => ({ trip_id: sid, position: i, label: String(p.x || '').slice(0, 200), checked: !!p.d }));
+  const packRows = (t, sid) =>
+    (t.pack || []).map((p, i) => ({
+      trip_id: sid,
+      position: i,
+      label: String(p.x || '').slice(0, 200),
+      checked: !!p.d
+    }));
   const packHash = t => JSON.stringify(packRows(t, ''));
   // 사진 목록: 순서대로 사진이름만
   const picList = t => (t.pics || []).map(picName).filter(Boolean);
@@ -158,14 +211,22 @@
   // 여행 기록(일기)
   function jrRow(j) {
     return {
-      day: j.d, at_time: j.tm ? String(j.tm).slice(0, 5) : null,
-      body: String(j.text || ''), photo_path: picName(j.pic),
+      day: j.d,
+      at_time: j.tm ? String(j.tm).slice(0, 5) : null,
+      body: String(j.text || ''),
+      photo_path: picName(j.pic),
       created_at: new Date(j.at || Date.now()).toISOString()
     };
   }
   const jrHash = j => JSON.stringify(jrRow(j));
   function applyJr(j, r) {
-    Object.assign(j, { sid: r.id, d: r.day, tm: r.at_time ? String(r.at_time).slice(0, 5) : '', text: r.body || '', at: Date.parse(r.created_at) || Date.now() });
+    Object.assign(j, {
+      sid: r.id,
+      d: r.day,
+      tm: r.at_time ? String(r.at_time).slice(0, 5) : '',
+      text: r.body || '',
+      at: Date.parse(r.created_at) || Date.now()
+    });
     if (r.photo_path && PICS[r.photo_path]) j.pic = PICS[r.photo_path];
     else if (!r.photo_path) j.pic = '';
     return j;
@@ -183,7 +244,14 @@
   }
   const memHash = x => JSON.stringify(memberRow(x));
   function applyMember(x, r) {
-    return Object.assign(x, { sid: r.id, name: r.display_name || '', email: r.email || '', role: r.role === 'owner' ? 'owner' : r.role === 'viewer' ? 'viewer' : 'editor', st: r.status === 'pending' ? 'pending' : 'ok', linked: !!r.user_id });
+    return Object.assign(x, {
+      sid: r.id,
+      name: r.display_name || '',
+      email: r.email || '',
+      role: r.role === 'owner' ? 'owner' : r.role === 'viewer' ? 'viewer' : 'editor',
+      st: r.status === 'pending' ? 'pending' : 'ok',
+      linked: !!r.user_id
+    });
   }
 
   // 경비: 낸 사람·나눌 사람은 이 기기에서는 멤버 id, 서버에서는 멤버 sid로 바꿔 적어요
@@ -191,42 +259,78 @@
     return {
       title: String(x.x || '이름 없는 경비').slice(0, 200),
       amount: Math.max(0, Math.round((+x.a || 0) * 100) / 100),
-      currency: String(x.cur || 'KRW').slice(0, 3).toUpperCase(),
+      currency: String(x.cur || 'KRW')
+        .slice(0, 3)
+        .toUpperCase(),
       category: x.cat || '기타',
-      paid_on: x.d || null,                               // 비어 있으면 사전 결제
+      paid_on: x.d || null, // 비어 있으면 사전 결제
       method: x.pm === 'card' || x.pm === 'cash' ? x.pm : null,
       settled: !!x.done,
       source: x.src || null
     };
   }
-  const expHash = x => JSON.stringify([expenseCore(x), x.payer || null, (x.split || []).slice().sort()]);
-  const memSid = (t, id) => { const mm = (t.members || []).find(y => y.id === id); return mm && mm.sid || null; };
-  const memLocal = (t, sid) => { const mm = (t.members || []).find(y => y.sid === sid); return mm ? mm.id : null; };
+  const expHash = x =>
+    JSON.stringify([expenseCore(x), x.payer || null, (x.split || []).slice().sort()]);
+  const memSid = (t, id) => {
+    const mm = (t.members || []).find(y => y.id === id);
+    return (mm && mm.sid) || null;
+  };
+  const memLocal = (t, sid) => {
+    const mm = (t.members || []).find(y => y.sid === sid);
+    return mm ? mm.id : null;
+  };
   function applyExpense(t, x, r) {
     Object.assign(x, {
-      sid: r.id, x: r.title, a: +r.amount, cur: r.currency, cat: r.category, d: r.paid_on || '',
+      sid: r.id,
+      x: r.title,
+      a: +r.amount,
+      cur: r.currency,
+      cat: r.category,
+      d: r.paid_on || '',
       payer: memLocal(t, r.payer_id) || 'me',
       split: (r.expense_splits || []).map(sp => memLocal(t, sp.member_id)).filter(Boolean)
     });
-    if (r.method) x.pm = r.method; else delete x.pm;
-    if (r.settled) x.done = true; else delete x.done;
-    if (r.source) x.src = r.source; else delete x.src;
+    if (r.method) x.pm = r.method;
+    else delete x.pm;
+    if (r.settled) x.done = true;
+    else delete x.done;
+    if (r.source) x.src = r.source;
+    else delete x.src;
     return x;
   }
 
   // 서버 행 → 앱 여행 (이 기기에만 있는 일정·경비 등은 그대로 둬요)
   function applyRow(t, r) {
     Object.assign(t, {
-      sid: r.id, acct: uid, ltok: r.link_token || '', ptok: r.public_token || '',
-      title: r.title, start: r.start_date, end: r.end_date, status: r.status,
-      keep: r.keep_planning, access: r.general_access, lrole: r.link_role,
-      bud: r.budget_per_person, rate: r.rating || 0, memo: r.memo,
+      sid: r.id,
+      acct: uid,
+      ltok: r.link_token || '',
+      ptok: r.public_token || '',
+      title: r.title,
+      start: r.start_date,
+      end: r.end_date,
+      status: r.status,
+      keep: r.keep_planning,
+      access: r.general_access,
+      lrole: r.link_role,
+      bud: r.budget_per_person,
+      rate: r.rating || 0,
+      memo: r.memo,
       coverMode: COVER_BACK[r.cover_mode] || 'auto',
-      coverPic: r.cover_path && PICS[r.cover_path] ? PICS[r.cover_path] : (r.cover_path ? t.coverPic : undefined),
+      coverPic:
+        r.cover_path && PICS[r.cover_path]
+          ? PICS[r.cover_path]
+          : r.cover_path
+            ? t.coverPic
+            : undefined,
       fp: isEmpty(r.flight_prefs) ? undefined : r.flight_prefs,
-      fbook: r.flight_booking || {}, hp: isEmpty(r.hotel_prefs) ? undefined : r.hotel_prefs,
-      hbook: r.hotel_booking || {}, hsw: r.hotel_switch || {},
-      stops: (r.trip_stops || []).slice().sort((a, b) => a.position - b.position)
+      fbook: r.flight_booking || {},
+      hp: isEmpty(r.hotel_prefs) ? undefined : r.hotel_prefs,
+      hbook: r.hotel_booking || {},
+      hsw: r.hotel_switch || {},
+      stops: (r.trip_stops || [])
+        .slice()
+        .sort((a, b) => a.position - b.position)
         .map(s => ({ co: s.country_code, c: s.city, from: s.date_from, to: s.date_to }))
     });
     if (!t.coverPic) delete t.coverPic;
@@ -237,121 +341,210 @@
   const isEmpty = o => !o || (typeof o === 'object' && !Object.keys(o).length);
 
   function blankTrip(r, me) {
-    return applyRow({
-      id: 't' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
-      members: [{ id: 'me', name: me.name || '나', email: me.email || '', role: 'owner', st: 'ok' }],
-      cats: [], ev: [], exp: [], pack: [], jr: [], pics: [], access: 'restricted', lrole: 'viewer'
-    }, r);
+    return applyRow(
+      {
+        id: 't' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+        members: [
+          { id: 'me', name: me.name || '나', email: me.email || '', role: 'owner', st: 'ok' }
+        ],
+        cats: [],
+        ev: [],
+        exp: [],
+        pack: [],
+        jr: [],
+        pics: [],
+        access: 'restricted',
+        lrole: 'viewer'
+      },
+      r
+    );
   }
 
   // ---------- 상태 표시 ----------
   function status(kind, text) {
     const el = document.getElementById('syncst');
     if (!el) return;
-    if (!kind) { el.hidden = true; return; }
+    if (!kind) {
+      el.hidden = true;
+      return;
+    }
     el.hidden = false;
     el.className = 'syncst ' + kind;
     el.innerHTML = '<i></i>' + text;
     el.title = kind === 'err' ? (lastErr || '') + ' · 눌러서 다시 시도' : '';
-    el.onclick = kind === 'err' ? () => { app().toast('저장 실패: ' + (lastErr || '알 수 없는 오류') + ' · 다시 시도할게요'); full(); } : null;
+    el.onclick =
+      kind === 'err'
+        ? () => {
+            app().toast('저장 실패: ' + (lastErr || '알 수 없는 오류') + ' · 다시 시도할게요');
+            full();
+          }
+        : null;
   }
 
   // ---------- 서버에서 불러와 합치기 ----------
   // onlyIds: 실시간 알림으로 바뀐 여행만 다시 받을 때 그 여행들의 서버 id. 없으면 전부.
   async function pull(onlyIds) {
-    let q = sb().from('trips').select('*, trip_stops(*), events(*), event_categories(*), trip_members(*), expenses(*, expense_splits(*)), packing_items(*), journal_entries(*), trip_photos(*)');
+    let q = sb()
+      .from('trips')
+      .select(
+        '*, trip_stops(*), events(*), event_categories(*), trip_members(*), expenses(*, expense_splits(*)), packing_items(*), journal_entries(*), trip_photos(*)'
+      );
     if (onlyIds) q = q.in('id', onlyIds);
     const { data, error } = await q.order('start_date');
     if (error) throw error;
-    const m = known(), k = m[uid], ke = m[uid + ':ev'], kc = m[uid + ':cat'], kmm = m[uid + ':mem'], kx = m[uid + ':exp'];
+    const m = known(),
+      k = m[uid],
+      ke = m[uid + ':ev'],
+      kc = m[uid + ':cat'],
+      kmm = m[uid + ':mem'],
+      kx = m[uid + ':exp'];
     await fetchPics(data, m);
     const serverIds = new Set(data.map(r => r.id));
-    const scope = onlyIds ? new Set(onlyIds) : null;   // 일부만 받았으면, 사라졌는지는 그 여행들만 판단해요
+    const scope = onlyIds ? new Set(onlyIds) : null; // 일부만 받았으면, 사라졌는지는 그 여행들만 판단해요
     if (stopped) return;
-    app().commit(D => {
-      // 같은 기기에서 다른 계정으로 로그인했던 흔적은 화면에서 치워요 (그 계정의 서버 데이터는 그대로예요)
-      D.trips = D.trips.filter(t => !t.acct || t.acct === uid);
-      const me = D.me || {};
-      // 뷰어로 공유받은 여행: 이 기기에서 고친 건 무시하고 서버 내용으로 (저장 권한이 없어요)
-      for (const r of data) {
-        const my = (r.trip_members || []).find(x => x.user_id === uid);
-        if (my && my.role === 'viewer') { const ph = m[uid + ':ph'][r.id]; forgetTrip(m, r.id); if (ph) m[uid + ':ph'][r.id] = ph; }
-      }
-      for (const r of data) {
-        let t = D.trips.find(x => x.sid === r.id);
-        if (!t) { t = blankTrip(r, me); D.trips.push(t); k[r.id] = hashOf(t); continue; }
-        // 이 기기에서 고친 게 없으면(마지막으로 맞춘 상태 그대로면) 서버 내용을 받아요.
-        // 고친 게 있으면 이 기기 쪽을 그대로 두고, 곧 서버에 올려요.
-        const untouched = k[r.id] === undefined || k[r.id] === hashOf(t);
-        if (untouched) { applyRow(t, r); k[r.id] = hashOf(t); }
-        t.acct = uid;
-      }
-      // 일정 · 분류 합치기
-      for (const r of data) {
-        const t = D.trips.find(x => x.sid === r.id);
-        if (t) {
-          t.own = r.owner_id === uid; mergeEvents(t, r, ke, kc); mergeMembers(t, r, kmm); mergeExpenses(t, r, kx); mergeExtras(t, r, m);
-          if (t.role === 'viewer') {   // 서버에 없는 것(이 기기에서 만든 것)은 지워요
-            t.ev = (t.ev || []).filter(e => e.auto || e.sid); t.exp = (t.exp || []).filter(x => x.sid);
-            t.jr = (t.jr || []).filter(j => j.sid); t.members = (t.members || []).filter(x => x.id === 'me' || x.sid);
+    app().commit(
+      D => {
+        // 같은 기기에서 다른 계정으로 로그인했던 흔적은 화면에서 치워요 (그 계정의 서버 데이터는 그대로예요)
+        D.trips = D.trips.filter(t => !t.acct || t.acct === uid);
+        const me = D.me || {};
+        // 뷰어로 공유받은 여행: 이 기기에서 고친 건 무시하고 서버 내용으로 (저장 권한이 없어요)
+        for (const r of data) {
+          const my = (r.trip_members || []).find(x => x.user_id === uid);
+          if (my && my.role === 'viewer') {
+            const ph = m[uid + ':ph'][r.id];
+            forgetTrip(m, r.id);
+            if (ph) m[uid + ':ph'][r.id] = ph;
           }
         }
-      }
-      // 다른 기기에서 지운 여행: 이 기기에서 고친 게 없으면 지우고, 고친 게 있으면 새 여행으로 다시 올려요
-      D.trips = D.trips.filter(t => {
-        if (t.acct !== uid || !t.sid || serverIds.has(t.sid)) return true;
-        if (scope && !scope.has(t.sid)) return true;
-        const untouched = k[t.sid] === hashOf(t);
-        forgetTrip(m, t.sid);
-        if (untouched) return false;
-        delete t.sid;
-        clearChildSids(t);   // 일정·멤버·경비도 새로 올려요
-        return true;
-      });
-    }, { ifChanged: true });
+        for (const r of data) {
+          let t = D.trips.find(x => x.sid === r.id);
+          if (!t) {
+            t = blankTrip(r, me);
+            D.trips.push(t);
+            k[r.id] = hashOf(t);
+            continue;
+          }
+          // 이 기기에서 고친 게 없으면(마지막으로 맞춘 상태 그대로면) 서버 내용을 받아요.
+          // 고친 게 있으면 이 기기 쪽을 그대로 두고, 곧 서버에 올려요.
+          const untouched = k[r.id] === undefined || k[r.id] === hashOf(t);
+          if (untouched) {
+            applyRow(t, r);
+            k[r.id] = hashOf(t);
+          }
+          t.acct = uid;
+        }
+        // 일정 · 분류 합치기
+        for (const r of data) {
+          const t = D.trips.find(x => x.sid === r.id);
+          if (t) {
+            t.own = r.owner_id === uid;
+            mergeEvents(t, r, ke, kc);
+            mergeMembers(t, r, kmm);
+            mergeExpenses(t, r, kx);
+            mergeExtras(t, r, m);
+            if (t.role === 'viewer') {
+              // 서버에 없는 것(이 기기에서 만든 것)은 지워요
+              t.ev = (t.ev || []).filter(e => e.auto || e.sid);
+              t.exp = (t.exp || []).filter(x => x.sid);
+              t.jr = (t.jr || []).filter(j => j.sid);
+              t.members = (t.members || []).filter(x => x.id === 'me' || x.sid);
+            }
+          }
+        }
+        // 다른 기기에서 지운 여행: 이 기기에서 고친 게 없으면 지우고, 고친 게 있으면 새 여행으로 다시 올려요
+        D.trips = D.trips.filter(t => {
+          if (t.acct !== uid || !t.sid || serverIds.has(t.sid)) return true;
+          if (scope && !scope.has(t.sid)) return true;
+          const untouched = k[t.sid] === hashOf(t);
+          forgetTrip(m, t.sid);
+          if (untouched) return false;
+          delete t.sid;
+          clearChildSids(t); // 일정·멤버·경비도 새로 올려요
+          return true;
+        });
+      },
+      { ifChanged: true }
+    );
     saveMeta(m);
     PICS = {};
   }
 
   // 서버에 있는데 이 기기에 없는 사진을 내려받아요
   async function fetchPics(data, m) {
-    const D = app().data(), ph = m[uid + ':ph'];
+    const D = app().data(),
+      ph = m[uid + ':ph'];
     PICS = {};
     D.trips.forEach(t => Object.assign(PICS, tripPics(t)));
     const jobs = [];
     for (const r of data) {
-      const names = new Set([...(r.trip_photos || []).map(x => x.path), ...(r.journal_entries || []).map(x => x.photo_path), r.cover_path].filter(Boolean));
-      ph[r.id] = [...new Set([...(ph[r.id] || []), ...names])];   // 서버에 있는 걸로 기록
+      const names = new Set(
+        [
+          ...(r.trip_photos || []).map(x => x.path),
+          ...(r.journal_entries || []).map(x => x.photo_path),
+          r.cover_path
+        ].filter(Boolean)
+      );
+      ph[r.id] = [...new Set([...(ph[r.id] || []), ...names])]; // 서버에 있는 걸로 기록
       for (const n of names) if (!PICS[n]) jobs.push([r.id, n]);
     }
     for (const [sid, n] of jobs) {
       try {
         const { data: blob, error } = await sb().storage.from(BUCKET).download(`${sid}/${n}`);
-        if (error || !blob) continue;    // 아직 안 올라왔으면 다음에 다시 받아요
-        PICS[n] = await new Promise((ok, no) => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.onerror = no; fr.readAsDataURL(blob); });
-      } catch (e) { /* 다음 불러오기 때 다시 시도 */ }
+        if (error || !blob) continue; // 아직 안 올라왔으면 다음에 다시 받아요
+        PICS[n] = await new Promise((ok, no) => {
+          const fr = new FileReader();
+          fr.onload = () => ok(fr.result);
+          fr.onerror = no;
+          fr.readAsDataURL(blob);
+        });
+      } catch (e) {
+        /* 다음 불러오기 때 다시 시도 */
+      }
     }
   }
 
   function mergeExtras(t, r, m) {
-    const kp = m[uid + ':pk'], kpi = m[uid + ':pic'], kj = m[uid + ':jr'];
+    const kp = m[uid + ':pk'],
+      kpi = m[uid + ':pic'],
+      kj = m[uid + ':jr'];
     // 준비물
-    const sp = (r.packing_items || []).slice().sort((a, b) => a.position - b.position).map(x => ({ x: x.label, d: !!x.checked }));
-    if (kp[r.id] === undefined || kp[r.id] === packHash(t)) { t.pack = sp; kp[r.id] = packHash(t); }
+    const sp = (r.packing_items || [])
+      .slice()
+      .sort((a, b) => a.position - b.position)
+      .map(x => ({ x: x.label, d: !!x.checked }));
+    if (kp[r.id] === undefined || kp[r.id] === packHash(t)) {
+      t.pack = sp;
+      kp[r.id] = packHash(t);
+    }
     // 사진 목록 (내려받지 못한 사진은 빼고, 다음에 다시)
-    const sl = (r.trip_photos || []).slice().sort((a, b) => a.position - b.position).map(x => x.path);
+    const sl = (r.trip_photos || [])
+      .slice()
+      .sort((a, b) => a.position - b.position)
+      .map(x => x.path);
     if (kpi[r.id] === undefined || kpi[r.id] === picHash(t)) {
-      if (sl.every(n => PICS[n])) { t.pics = sl.map(n => PICS[n]); kpi[r.id] = picHash(t); }
+      if (sl.every(n => PICS[n])) {
+        t.pics = sl.map(n => PICS[n]);
+        kpi[r.id] = picHash(t);
+      }
     }
     // 여행 기록
     t.jr = t.jr || [];
-    const srv = r.journal_entries || [], ids = new Set(srv.map(x => x.id));
+    const srv = r.journal_entries || [],
+      ids = new Set(srv.map(x => x.id));
     for (const x of srv) {
-      if (x.photo_path && !PICS[x.photo_path]) continue;   // 사진을 아직 못 받았으면 다음에
+      if (x.photo_path && !PICS[x.photo_path]) continue; // 사진을 아직 못 받았으면 다음에
       const j = t.jr.find(y => y.sid === x.id);
-      if (!j) { const n = applyJr({ id: localId() }, x); t.jr.push(n); kj[x.id] = [r.id, jrHash(n)]; continue; }
+      if (!j) {
+        const n = applyJr({ id: localId() }, x);
+        t.jr.push(n);
+        kj[x.id] = [r.id, jrHash(n)];
+        continue;
+      }
       const prev = kj[x.id];
-      if (!prev || prev[1] === jrHash(j)) { applyJr(j, x); kj[x.id] = [r.id, jrHash(j)]; }
+      if (!prev || prev[1] === jrHash(j)) {
+        applyJr(j, x);
+        kj[x.id] = [r.id, jrHash(j)];
+      }
     }
     t.jr = t.jr.filter(j => {
       if (!j.sid || ids.has(j.sid)) return true;
@@ -366,12 +559,20 @@
 
   function mergeEvents(t, r, ke, kc) {
     t.ev = t.ev || [];
-    const srv = r.events || [], ids = new Set(srv.map(x => x.id));
+    const srv = r.events || [],
+      ids = new Set(srv.map(x => x.id));
     for (const x of srv) {
       const e = t.ev.find(y => y.sid === x.id);
-      if (!e) { t.ev.push(applyEvent({ id: localId() }, x)); ke[x.id] = [r.id, evHash(t.ev[t.ev.length - 1])]; continue; }
+      if (!e) {
+        t.ev.push(applyEvent({ id: localId() }, x));
+        ke[x.id] = [r.id, evHash(t.ev[t.ev.length - 1])];
+        continue;
+      }
       const prev = ke[x.id];
-      if (!prev || prev[1] === evHash(e)) { applyEvent(e, x); ke[x.id] = [r.id, evHash(e)]; }   // 이 기기에서 안 고쳤으면 서버 것으로
+      if (!prev || prev[1] === evHash(e)) {
+        applyEvent(e, x);
+        ke[x.id] = [r.id, evHash(e)];
+      } // 이 기기에서 안 고쳤으면 서버 것으로
     }
     // 다른 기기에서 지운 일정: 이 기기에서 안 고쳤으면 지우고, 고쳤으면 새로 올려요
     t.ev = t.ev.filter(e => {
@@ -384,7 +585,10 @@
     });
     // 일정 분류
     const sc = (r.event_categories || []).map(c => ({ k: c.key, n: c.name, c: c.color }));
-    if (kc[r.id] === undefined || kc[r.id] === catHash(t)) { t.cats = sc; kc[r.id] = catHash(t); }
+    if (kc[r.id] === undefined || kc[r.id] === catHash(t)) {
+      t.cats = sc;
+      kc[r.id] = catHash(t);
+    }
   }
 
   function mergeMembers(t, r, kmm) {
@@ -392,14 +596,30 @@
     const srv = r.trip_members || [];
     const mine = srv.find(x => x.user_id === uid);
     let me = t.members.find(x => x.id === 'me');
-    if (!me) { me = { id: 'me', email: '', role: 'owner', st: 'ok' }; t.members.unshift(me); }
-    if (mine) { me.sid = mine.id; me.role = mine.role; t.role = mine.role; }
-    const rest = srv.filter(x => x.user_id !== uid), ids = new Set(rest.map(x => x.id));
+    if (!me) {
+      me = { id: 'me', email: '', role: 'owner', st: 'ok' };
+      t.members.unshift(me);
+    }
+    if (mine) {
+      me.sid = mine.id;
+      me.role = mine.role;
+      t.role = mine.role;
+    }
+    const rest = srv.filter(x => x.user_id !== uid),
+      ids = new Set(rest.map(x => x.id));
     for (const x of rest) {
       const loc = t.members.find(y => y.sid === x.id);
-      if (!loc) { const n = applyMember({ id: 'm' + localId() }, x); t.members.push(n); kmm[x.id] = [r.id, memHash(n)]; continue; }
+      if (!loc) {
+        const n = applyMember({ id: 'm' + localId() }, x);
+        t.members.push(n);
+        kmm[x.id] = [r.id, memHash(n)];
+        continue;
+      }
       const prev = kmm[x.id];
-      if (!prev || prev[1] === memHash(loc)) { applyMember(loc, x); kmm[x.id] = [r.id, memHash(loc)]; }
+      if (!prev || prev[1] === memHash(loc)) {
+        applyMember(loc, x);
+        kmm[x.id] = [r.id, memHash(loc)];
+      }
     }
     t.members = t.members.filter(x => {
       if (x.id === 'me' || !x.sid || ids.has(x.sid)) return true;
@@ -413,14 +633,30 @@
 
   function mergeExpenses(t, r, kx) {
     t.exp = t.exp || [];
-    const srv = r.expenses || [], ids = new Set(srv.map(x => x.id));
+    const srv = r.expenses || [],
+      ids = new Set(srv.map(x => x.id));
     for (const x of srv) {
       let loc = t.exp.find(y => y.sid === x.id);
       // 항공권·숙소 자동 경비: 이 기기에서 같은 출처로 먼저 만들어졌으면 그것과 짝지어요
-      if (!loc && x.source) { loc = t.exp.find(y => !y.sid && y.src === x.source); if (loc) { applyExpense(t, loc, x); kx[x.id] = [r.id, expHash(loc)]; continue; } }
-      if (!loc) { const n = applyExpense(t, { id: localId() }, x); t.exp.push(n); kx[x.id] = [r.id, expHash(n)]; continue; }
+      if (!loc && x.source) {
+        loc = t.exp.find(y => !y.sid && y.src === x.source);
+        if (loc) {
+          applyExpense(t, loc, x);
+          kx[x.id] = [r.id, expHash(loc)];
+          continue;
+        }
+      }
+      if (!loc) {
+        const n = applyExpense(t, { id: localId() }, x);
+        t.exp.push(n);
+        kx[x.id] = [r.id, expHash(n)];
+        continue;
+      }
       const prev = kx[x.id];
-      if (!prev || prev[1] === expHash(loc)) { applyExpense(t, loc, x); kx[x.id] = [r.id, expHash(loc)]; }
+      if (!prev || prev[1] === expHash(loc)) {
+        applyExpense(t, loc, x);
+        kx[x.id] = [r.id, expHash(loc)];
+      }
     }
     t.exp = t.exp.filter(x => {
       if (!x.sid || ids.has(x.sid)) return true;
@@ -447,12 +683,17 @@
   async function pushMembers(t, m) {
     const kmm = m[uid + ':mem'];
     const me = (t.members || []).find(x => x.id === 'me');
-    if (me && !me.sid) {   // 서버가 만든 내 owner 행의 id를 알아와요
-      const r = await sb().from('trip_members').select('id').eq('trip_id', t.sid).eq('user_id', uid);
+    if (me && !me.sid) {
+      // 서버가 만든 내 owner 행의 id를 알아와요
+      const r = await sb()
+        .from('trip_members')
+        .select('id')
+        .eq('trip_id', t.sid)
+        .eq('user_id', uid);
       if (r.error) throw r.error;
       if (r.data && r.data[0]) me.sid = r.data[0].id;
     }
-    if (!t.own) return;    // 멤버를 바꾸는 건 여행을 만든 사람만 할 수 있어요
+    if (!t.own) return; // 멤버를 바꾸는 건 여행을 만든 사람만 할 수 있어요
     const list = others(t);
     const up = [];
     for (const x of list) {
@@ -488,14 +729,31 @@
     // 항공권·숙소 자동 경비를 처음 올릴 때: 다른 기기가 같은 출처로 먼저 올렸으면 그 행을 이어받아요
     const fresh = changed.filter(x => x.src && !kx[x.sid]);
     if (fresh.length) {
-      const r = await sb().from('expenses').select('id, source').eq('trip_id', t.sid).in('source', fresh.map(x => x.src));
+      const r = await sb()
+        .from('expenses')
+        .select('id, source')
+        .eq('trip_id', t.sid)
+        .in(
+          'source',
+          fresh.map(x => x.src)
+        );
       if (r.error) throw r.error;
-      for (const row of r.data || []) { const x = fresh.find(y => y.src === row.source); if (x) x.sid = row.id; }
+      for (const row of r.data || []) {
+        const x = fresh.find(y => y.src === row.source);
+        if (x) x.sid = row.id;
+      }
     }
     if (changed.length) {
-      const rows = changed.map(x => ({ id: x.sid, trip_id: t.sid, payer_id: memSid(t, x.payer), ...expenseCore(x) }));
+      const rows = changed.map(x => ({
+        id: x.sid,
+        trip_id: t.sid,
+        payer_id: memSid(t, x.payer),
+        ...expenseCore(x)
+      }));
       for (let i = 0; i < rows.length; i += 200) {
-        const r = await sb().from('expenses').upsert(rows.slice(i, i + 200));
+        const r = await sb()
+          .from('expenses')
+          .upsert(rows.slice(i, i + 200));
         if (r.error) throw r.error;
       }
       // N빵 대상은 바뀐 경비만 통째로 다시 적어요
@@ -503,12 +761,19 @@
       const del = await sb().from('expense_splits').delete().in('expense_id', ids);
       if (del.error) throw del.error;
       const sp = [];
-      changed.forEach(x => (x.split || []).forEach(id => { const ms = memSid(t, id); if (ms) sp.push({ expense_id: x.sid, member_id: ms }); }));
+      changed.forEach(x =>
+        (x.split || []).forEach(id => {
+          const ms = memSid(t, id);
+          if (ms) sp.push({ expense_id: x.sid, member_id: ms });
+        })
+      );
       for (let i = 0; i < sp.length; i += 500) {
-        const r = await sb().from('expense_splits').insert(sp.slice(i, i + 500));
+        const r = await sb()
+          .from('expense_splits')
+          .insert(sp.slice(i, i + 500));
         if (r.error) throw r.error;
       }
-      changed.forEach(x => kx[x.sid] = [t.sid, expHash(x)]);
+      changed.forEach(x => (kx[x.sid] = [t.sid, expHash(x)]));
       saveMeta(m);
     }
     const alive = new Set(list.map(x => x.sid));
@@ -523,13 +788,22 @@
 
   // 사진 파일 올리기: 서버에 없는 것만
   async function uploadPics(t, m) {
-    const ph = m[uid + ':ph'], have = new Set(ph[t.sid] || []);
+    const ph = m[uid + ':ph'],
+      have = new Set(ph[t.sid] || []);
     const all = tripPics(t);
     for (const [n, v] of Object.entries(all)) {
       if (have.has(n)) continue;
       const blob = await (await fetch(v)).blob();
-      const r = await sb().storage.from(BUCKET).upload(`${t.sid}/${n}`, blob, { contentType: picMime(v), upsert: false });
-      if (r.error && !/exist|duplicate|409/i.test(String(r.error.message || r.error.statusCode || r.error.error || ''))) throw r.error;
+      const r = await sb()
+        .storage.from(BUCKET)
+        .upload(`${t.sid}/${n}`, blob, { contentType: picMime(v), upsert: false });
+      if (
+        r.error &&
+        !/exist|duplicate|409/i.test(
+          String(r.error.message || r.error.statusCode || r.error.error || '')
+        )
+      )
+        throw r.error;
       have.add(n);
       ph[t.sid] = [...have];
       saveMeta(m);
@@ -537,36 +811,56 @@
   }
   // 이 기기에서 더 이상 안 쓰는 사진 파일 지우기 (이 기기가 알고 있는 파일만)
   async function cleanPics(t, m) {
-    const ph = m[uid + ':ph'], used = new Set(Object.keys(tripPics(t)));
+    const ph = m[uid + ':ph'],
+      used = new Set(Object.keys(tripPics(t)));
     const gone = (ph[t.sid] || []).filter(n => !used.has(n));
     if (!gone.length) return;
-    const r = await sb().storage.from(BUCKET).remove(gone.map(n => `${t.sid}/${n}`));
+    const r = await sb()
+      .storage.from(BUCKET)
+      .remove(gone.map(n => `${t.sid}/${n}`));
     if (r.error) throw r.error;
     ph[t.sid] = (ph[t.sid] || []).filter(n => used.has(n));
     saveMeta(m);
   }
 
   async function pushExtras(t, m) {
-    const kp = m[uid + ':pk'], kpi = m[uid + ':pic'], kj = m[uid + ':jr'];
+    const kp = m[uid + ':pk'],
+      kpi = m[uid + ':pic'],
+      kj = m[uid + ':jr'];
     await uploadPics(t, m);
     // 준비물: 바뀌었으면 통째로
     if (kp[t.sid] !== packHash(t)) {
       const del = await sb().from('packing_items').delete().eq('trip_id', t.sid);
       if (del.error) throw del.error;
       const rows = packRows(t, t.sid);
-      if (rows.length) { const ins = await sb().from('packing_items').insert(rows); if (ins.error) throw ins.error; }
-      kp[t.sid] = packHash(t); saveMeta(m);
+      if (rows.length) {
+        const ins = await sb().from('packing_items').insert(rows);
+        if (ins.error) throw ins.error;
+      }
+      kp[t.sid] = packHash(t);
+      saveMeta(m);
     }
     // 사진 목록: 바뀌었으면 통째로
     if (kpi[t.sid] !== picHash(t)) {
       const del = await sb().from('trip_photos').delete().eq('trip_id', t.sid);
       if (del.error) throw del.error;
-      const rows = picList(t).map((n, i) => ({ trip_id: t.sid, path: n, position: i, uploaded_by: uid }));
-      if (rows.length) { const ins = await sb().from('trip_photos').insert(rows); if (ins.error) throw ins.error; }
-      kpi[t.sid] = picHash(t); saveMeta(m);
+      const rows = picList(t).map((n, i) => ({
+        trip_id: t.sid,
+        path: n,
+        position: i,
+        uploaded_by: uid
+      }));
+      if (rows.length) {
+        const ins = await sb().from('trip_photos').insert(rows);
+        if (ins.error) throw ins.error;
+      }
+      kpi[t.sid] = picHash(t);
+      saveMeta(m);
     }
     // 여행 기록: 바뀐 것만 (새 기록에만 쓴 사람을 적어요)
-    const list = t.jr || [], fresh = [], changed = [];
+    const list = t.jr || [],
+      fresh = [],
+      changed = [];
     for (const j of list) {
       if (!j.sid) j.sid = newId();
       const prev = kj[j.sid];
@@ -578,13 +872,17 @@
       const r = await sb().from('journal_entries').upsert(rows);
       if (r.error) throw r.error;
     }
-    if (fresh.length || changed.length) { list.forEach(j => kj[j.sid] = [t.sid, jrHash(j)]); saveMeta(m); }
+    if (fresh.length || changed.length) {
+      list.forEach(j => (kj[j.sid] = [t.sid, jrHash(j)]));
+      saveMeta(m);
+    }
     const alive = new Set(list.map(j => j.sid));
     const gone = Object.keys(kj).filter(id => kj[id][0] === t.sid && !alive.has(id));
     if (gone.length) {
       const r = await sb().from('journal_entries').delete().in('id', gone);
       if (r.error) throw r.error;
-      gone.forEach(id => delete kj[id]); saveMeta(m);
+      gone.forEach(id => delete kj[id]);
+      saveMeta(m);
     }
     await cleanPics(t, m);
   }
@@ -605,18 +903,22 @@
   }
 
   async function pushEvents(t, m) {
-    const ke = m[uid + ':ev'], kc = m[uid + ':cat'];
+    const ke = m[uid + ':ev'],
+      kc = m[uid + ':cat'];
     const list = manual(t);
     // 새 일정·고친 일정을 한 번에 (서버 id는 기기에서 미리 만들어 붙여요)
     const up = [];
     for (const e of list) {
       if (!e.sid) e.sid = newId();
-      const h = evHash(e), prev = ke[e.sid];
+      const h = evHash(e),
+        prev = ke[e.sid];
       if (!prev || prev[1] !== h) up.push({ id: e.sid, trip_id: t.sid, ...eventRow(e) });
     }
     if (up.length) {
       for (let i = 0; i < up.length; i += 200) {
-        const r = await sb().from('events').upsert(up.slice(i, i + 200));
+        const r = await sb()
+          .from('events')
+          .upsert(up.slice(i, i + 200));
         if (r.error) throw r.error;
       }
       for (const e of list) ke[e.sid] = [t.sid, evHash(e)];
@@ -637,7 +939,10 @@
       const del = await sb().from('event_categories').delete().eq('trip_id', t.sid);
       if (del.error) throw del.error;
       const rows = catRows(t, t.sid);
-      if (rows.length) { const ins = await sb().from('event_categories').insert(rows); if (ins.error) throw ins.error; }
+      if (rows.length) {
+        const ins = await sb().from('event_categories').insert(rows);
+        if (ins.error) throw ins.error;
+      }
       kc[t.sid] = ch;
       saveMeta(m);
     }
@@ -645,24 +950,40 @@
 
   // ---------- 바뀐 것만 서버에 저장 ----------
   async function push() {
-    const D = app().data(), m = known(), k = m[uid];
+    const D = app().data(),
+      m = known(),
+      k = m[uid];
     const mine = D.trips.filter(t => t.acct === uid);
     // 0) 여행을 복사해서 서버 id까지 같이 복사된 경우: 두 번째부터는 새 여행·새 일정으로 올려요
-    const seenT = new Set(), seenE = new Set();
+    const seenT = new Set(),
+      seenE = new Set();
     for (const t of mine) {
-      if (t.sid && seenT.has(t.sid)) { delete t.sid; clearChildSids(t); }
+      if (t.sid && seenT.has(t.sid)) {
+        delete t.sid;
+        clearChildSids(t);
+      }
       if (t.sid) seenT.add(t.sid);
-      for (const e of [...manual(t), ...others(t), ...(t.exp || []), ...(t.jr || [])]) { if (e.sid && seenE.has(e.sid)) delete e.sid; if (e.sid) seenE.add(e.sid); }
+      for (const e of [...manual(t), ...others(t), ...(t.exp || []), ...(t.jr || [])]) {
+        if (e.sid && seenE.has(e.sid)) delete e.sid;
+        if (e.sid) seenE.add(e.sid);
+      }
     }
     // 1) 새 여행 · 고친 여행
     for (const t of mine) {
-      if (t.role === 'viewer') continue;   // 보기 전용: 저장하지 않아요
+      if (t.role === 'viewer') continue; // 보기 전용: 저장하지 않아요
       const h = hashOf(t);
-      if (t.sid && k[t.sid] === h) { await pushChildren(t, m); continue; }
+      if (t.sid && k[t.sid] === h) {
+        await pushChildren(t, m);
+        continue;
+      }
       if (!t.sid) {
         clearChildSids(t);
         t.own = true;
-        const { data, error } = await sb().from('trips').insert({ ...tripRow(t), owner_id: uid }).select('id').single();
+        const { data, error } = await sb()
+          .from('trips')
+          .insert({ ...tripRow(t), owner_id: uid })
+          .select('id')
+          .single();
         if (error) throw error;
         t.sid = data.id;
         const st = await sb().from('trip_stops').insert(stopRows(t, t.sid));
@@ -672,15 +993,21 @@
         if (up.error) throw up.error;
         if (!up.data || !up.data.length) {
           // 서버에서 이미 지워졌거나 권한이 없어요 → 새 여행으로 다시 올려요
-          forgetTrip(m, t.sid); delete t.sid;
+          forgetTrip(m, t.sid);
+          delete t.sid;
           clearChildSids(t);
-          const { data, error } = await sb().from('trips').insert({ ...tripRow(t), owner_id: uid }).select('id').single();
+          const { data, error } = await sb()
+            .from('trips')
+            .insert({ ...tripRow(t), owner_id: uid })
+            .select('id')
+            .single();
           if (error) throw error;
           t.sid = data.id;
           const st = await sb().from('trip_stops').insert(stopRows(t, t.sid));
           if (st.error) throw st.error;
           t.own = true;
-          k[t.sid] = h; saveMeta(m);
+          k[t.sid] = h;
+          saveMeta(m);
           await pushChildren(t, m);
           continue;
         }
@@ -705,7 +1032,10 @@
       // 사진 파일부터 지워요 (표를 지워도 파일은 남기 때문이에요). 실패해도 여행 삭제는 계속해요.
       try {
         const ls = await sb().storage.from(BUCKET).list(sid, { limit: 1000 });
-        if (!ls.error && ls.data && ls.data.length) await sb().storage.from(BUCKET).remove(ls.data.map(f => `${sid}/${f.name}`));
+        if (!ls.error && ls.data && ls.data.length)
+          await sb()
+            .storage.from(BUCKET)
+            .remove(ls.data.map(f => `${sid}/${f.name}`));
       } catch (e) {}
       const del = await sb().from('trips').delete().eq('id', sid).select('id');
       if (del.error) throw del.error;
@@ -718,28 +1048,42 @@
       saveMeta(m);
     }
     // 새로 받은 서버 id(sid)를 이 기기 데이터에도 남겨요
-    try { localStorage.setItem('tripnote-v4', JSON.stringify(D)); } catch (e) {}
+    try {
+      localStorage.setItem('tripnote-v4', JSON.stringify(D));
+    } catch (e) {}
   }
 
   // ---------- 실행 순서 관리 ----------
   function schedule(ms) {
     if (!uid || stopped) return;
     clearTimeout(timer);
-    const typing = document.activeElement && document.activeElement.matches && document.activeElement.matches('input:not([type=checkbox]):not([type=radio]),textarea,[contenteditable="true"]');
+    const typing =
+      document.activeElement &&
+      document.activeElement.matches &&
+      document.activeElement.matches(
+        'input:not([type=checkbox]):not([type=radio]),textarea,[contenteditable="true"]'
+      );
     timer = setTimeout(run, ms == null ? (typing ? TYPING_DELAY : DELAY) : ms);
   }
-  let current = null;      // 지금 돌고 있는 저장/불러오기
+  let current = null; // 지금 돌고 있는 저장/불러오기
   function run(withPull, onlyIds) {
     if (stopped || !uid || !sb() || !app()) return Promise.resolve(false);
-    if (running) { again = true; return Promise.resolve(false); }
+    if (running) {
+      again = true;
+      return Promise.resolve(false);
+    }
     current = runInner(withPull, onlyIds);
     return current;
   }
   async function runInner(withPull, onlyIds) {
-    running = true; again = false;
+    running = true;
+    again = false;
     status('busy', '저장 중…');
     try {
-      if (withPull) { await pull(onlyIds); if (!onlyIds) pulled = true; }
+      if (withPull) {
+        await pull(onlyIds);
+        if (!onlyIds) pulled = true;
+      }
       if (!pulled) throw new Error(lastErr || '아직 서버에서 여행을 불러오지 못했어요');
       await push();
       lastErr = null;
@@ -748,7 +1092,10 @@
     } catch (e) {
       lastErr = (e && (e.message || e.error_description)) || String(e);
       console.warn('[여행 노트] 서버 저장 실패:', e);
-      status('err', navigator.onLine === false ? '오프라인 · 이 기기에 저장됨' : '저장 실패 · 다시 시도');
+      status(
+        'err',
+        navigator.onLine === false ? '오프라인 · 이 기기에 저장됨' : '저장 실패 · 다시 시도'
+      );
       return false;
     } finally {
       running = false;
@@ -759,10 +1106,17 @@
   // 서버에서 불러오기 → (처음이면) 올릴지 묻기 → 저장
   async function full() {
     // 이미 저장 중이면 끝날 때까지 기다렸다가 불러와요 (불러오기를 건너뛰지 않도록)
-    while (running && current) { try { await current; } catch (e) {} }
+    while (running && current) {
+      try {
+        await current;
+      } catch (e) {}
+    }
     const ok = await run(true);
-    if (app().loaded) app().loaded();   // 첫 화면을 먼저 보여 주고
-    if (ok) { await askUpload(); schedule(0); }   // 그다음 '올릴까요?'를 물어요
+    if (app().loaded) app().loaded(); // 첫 화면을 먼저 보여 주고
+    if (ok) {
+      await askUpload();
+      schedule(0);
+    } // 그다음 '올릴까요?'를 물어요
     return ok;
   }
 
@@ -771,21 +1125,33 @@
     const D = app().data();
     const cand = D.trips.filter(t => !t.acct && (force || !t.localOnly));
     if (asked && !force) return Promise.resolve();
-    asked = true;   // 물어볼 게 없어도 '물어봄'으로 쳐야, 이후 새로 만든 여행이 자동으로 올라가요
-    if (!cand.length) { if (force) app().toast('이 기기의 여행이 모두 계정에 저장돼 있어요'); return Promise.resolve(); }
+    asked = true; // 물어볼 게 없어도 '물어봄'으로 쳐야, 이후 새로 만든 여행이 자동으로 올라가요
+    if (!cand.length) {
+      if (force) app().toast('이 기기의 여행이 모두 계정에 저장돼 있어요');
+      return Promise.resolve();
+    }
     pendingAsk = new Set(cand.map(t => t.id));
-    const A = app(), esc = A.esc;
+    const A = app(),
+      esc = A.esc;
     return new Promise(resolve => {
       A.modal(`<h3>이 기기의 여행을 계정에 올릴까요?</h3>
         <p class="mut" style="font-size:14.5px">올린 여행은 다른 기기에서 로그인해도 보여요. 여행 계획·일정표·경비·준비물·기록과 사진이 올라가요. 여권 같은 여행 문서는 이 기기에만 남아요.</p>
-        <div class="uplist">${cand.map(t => { const ex = SAMPLE.has(t.id); return `<label><input type="checkbox" name="upl" value="${esc(t.id)}" ${ex ? '' : 'checked'}><span>${esc(t.title)}${ex ? ' <span class="chip">예시</span>' : ''}</span><small>${esc(t.start)} – ${esc(t.end)}</small></label>`; }).join('')}</div>
+        <div class="uplist">${cand
+          .map(t => {
+            const ex = SAMPLE.has(t.id);
+            return `<label><input type="checkbox" name="upl" value="${esc(t.id)}" ${ex ? '' : 'checked'}><span>${esc(t.title)}${ex ? ' <span class="chip">예시</span>' : ''}</span><small>${esc(t.start)} – ${esc(t.end)}</small></label>`;
+          })
+          .join('')}</div>
         <p class="note">예시 여행은 기본으로 체크를 꺼 두었어요. 체크를 끈 여행은 이 기기에만 남고, 나중에 <b>설정 → 데이터 → 계정에 올리기</b>에서 언제든 올릴 수 있어요.</p>
         <div class="mf"><button class="btn" id="uplNo">이 기기에만 두기</button><button class="btn ac" id="uplYes">선택한 여행 올리기</button></div>`);
       const done = pick => {
         app().commit(D2 => {
           D2.trips.forEach(t => {
             if (t.acct || !cand.includes(t)) return;
-            if (pick.has(t.id)) { t.acct = uid; delete t.localOnly; } else t.localOnly = true;
+            if (pick.has(t.id)) {
+              t.acct = uid;
+              delete t.localOnly;
+            } else t.localOnly = true;
           });
         });
         pendingAsk = new Set();
@@ -793,114 +1159,192 @@
         if (pick.size) A.toast(`여행 ${pick.size}개를 계정에 올리고 있어요`);
         resolve();
       };
-      document.getElementById('uplYes').onclick = () => done(new Set([...document.querySelectorAll('input[name=upl]:checked')].map(x => x.value)));
+      document.getElementById('uplYes').onclick = () =>
+        done(new Set([...document.querySelectorAll('input[name=upl]:checked')].map(x => x.value)));
       document.getElementById('uplNo').onclick = () => done(new Set());
       // 고르지 않고 창을 닫으면: 아무것도 올리지 않고 넘어가요 (다음 로그인 때 다시 물어요)
-      const watch = setInterval(() => { if (!document.getElementById('uplYes')) { clearInterval(watch); resolve(); } }, 400);
+      const watch = setInterval(() => {
+        if (!document.getElementById('uplYes')) {
+          clearInterval(watch);
+          resolve();
+        }
+      }, 400);
     });
   }
 
   // ---------- 받은 초대 ----------
   const shownInv = new Set();
-  const modalOpen = () => document.getElementById('ov') && document.getElementById('ov').classList.contains('on');
+  const modalOpen = () =>
+    document.getElementById('ov') && document.getElementById('ov').classList.contains('on');
   async function checkInvites(force) {
     if (!uid) return;
     const r = await sb().rpc('my_invites');
-    if (r.error) { if (force) app().toast('초대를 불러오지 못했어요: ' + r.error.message); return; }
+    if (r.error) {
+      if (force) app().toast('초대를 불러오지 못했어요: ' + r.error.message);
+      return;
+    }
     const list = r.data || [];
     window.TN_SYNC.invites = list;
     const fresh = list.filter(x => !shownInv.has(x.member_id));
     if (!force && (!fresh.length || modalOpen())) return;
-    if (!list.length) { app().toast('받은 초대가 없어요'); return; }
+    if (!list.length) {
+      app().toast('받은 초대가 없어요');
+      return;
+    }
     list.forEach(x => shownInv.add(x.member_id));
     showInviteModal(list);
   }
   function showInviteModal(list) {
-    const A = app(), esc = A.esc, RN = { editor: '편집자', viewer: '뷰어' };
+    const A = app(),
+      esc = A.esc,
+      RN = { editor: '편집자', viewer: '뷰어' };
     A.modal(`<h3>여행 초대가 ${list.length}개 있어요</h3>
       <p class="mut" style="font-size:14.5px">수락하면 그 여행이 내 여행 목록에 들어오고, 함께 보고 고칠 수 있어요.</p>
-      <div class="invl">${list.map(x => `<div class="inv"><div><b>${esc(x.title)}</b><small>${esc(x.inviter)}님의 초대 · ${esc(String(x.start_date))} – ${esc(String(x.end_date))} · ${RN[x.role] || ''}</small></div>
-        <button class="btn sm" data-inv-no="${esc(x.member_id)}">거절</button><button class="btn sm ac" data-inv-yes="${esc(x.member_id)}">수락</button></div>`).join('')}</div>
+      <div class="invl">${list
+        .map(
+          x => `<div class="inv"><div><b>${esc(x.title)}</b><small>${esc(x.inviter)}님의 초대 · ${esc(String(x.start_date))} – ${esc(String(x.end_date))} · ${RN[x.role] || ''}</small></div>
+        <button class="btn sm" data-inv-no="${esc(x.member_id)}">거절</button><button class="btn sm ac" data-inv-yes="${esc(x.member_id)}">수락</button></div>`
+        )
+        .join('')}</div>
       <div class="mf"><span class="sp"></span><button class="btn" data-act="close">나중에</button></div>`);
-    document.querySelectorAll('[data-inv-yes]').forEach(b => b.onclick = () => answer(b.dataset.invYes, true, b));
-    document.querySelectorAll('[data-inv-no]').forEach(b => b.onclick = () => answer(b.dataset.invNo, false, b));
+    document
+      .querySelectorAll('[data-inv-yes]')
+      .forEach(b => (b.onclick = () => answer(b.dataset.invYes, true, b)));
+    document
+      .querySelectorAll('[data-inv-no]')
+      .forEach(b => (b.onclick = () => answer(b.dataset.invNo, false, b)));
   }
   async function answer(id, yes, btn) {
     btn.disabled = true;
     const r = await sb().rpc(yes ? 'accept_invite' : 'decline_invite', { p_member: id });
-    if (r.error) { app().toast((yes ? '수락하지 못했어요: ' : '거절하지 못했어요: ') + r.error.message); btn.disabled = false; return; }
-    const row = btn.closest('.inv'); if (row) row.remove();
+    if (r.error) {
+      app().toast((yes ? '수락하지 못했어요: ' : '거절하지 못했어요: ') + r.error.message);
+      btn.disabled = false;
+      return;
+    }
+    const row = btn.closest('.inv');
+    if (row) row.remove();
     window.TN_SYNC.invites = (window.TN_SYNC.invites || []).filter(x => x.member_id !== id);
     if (!document.querySelector('.invl .inv')) app().close();
-    if (yes) { app().toast('여행에 참여했어요'); await full(); openTrip(r.data); }
-    else app().toast('초대를 거절했어요');
+    if (yes) {
+      app().toast('여행에 참여했어요');
+      await full();
+      openTrip(r.data);
+    } else app().toast('초대를 거절했어요');
   }
   function openTrip(sid) {
     if (!sid) return;
-    app().commit((D, S) => { const t = D.trips.find(x => x.sid === sid); if (t) { S.view = 'trip'; S.id = t.id; S.sec = ''; } });
+    app().commit((D, S) => {
+      const t = D.trips.find(x => x.sid === sid);
+      if (t) {
+        S.view = 'trip';
+        S.id = t.id;
+        S.sec = '';
+      }
+    });
   }
 
   // ---------- 공유 링크로 들어오기 (?join=토큰) ----------
   const JOIN_KEY = 'tripnote-join';
   (function readJoin() {
     try {
-      const u = new URL(location.href), tok = u.searchParams.get('join');
+      const u = new URL(location.href),
+        tok = u.searchParams.get('join');
       if (!tok) return;
-      localStorage.setItem(JOIN_KEY, tok);   // 로그인하러 다녀와도 기억하도록
+      localStorage.setItem(JOIN_KEY, tok); // 로그인하러 다녀와도 기억하도록
       u.searchParams.delete('join');
       history.replaceState(history.state, '', u.pathname + u.search + u.hash);
     } catch (e) {}
   })();
-  const joinToken = () => { try { return localStorage.getItem(JOIN_KEY); } catch (e) { return null; } };
+  const joinToken = () => {
+    try {
+      return localStorage.getItem(JOIN_KEY);
+    } catch (e) {
+      return null;
+    }
+  };
   async function doJoin() {
     const tok = joinToken();
     if (!tok || !uid) return;
-    try { localStorage.removeItem(JOIN_KEY); } catch (e) {}
+    try {
+      localStorage.removeItem(JOIN_KEY);
+    } catch (e) {}
     const r = await sb().rpc('join_by_link', { p_token: tok });
-    if (r.error) { app().toast('공유 링크로 들어가지 못했어요: ' + r.error.message); return; }
+    if (r.error) {
+      app().toast('공유 링크로 들어가지 못했어요: ' + r.error.message);
+      return;
+    }
     await full();
     openTrip(r.data);
     app().toast('공유받은 여행에 들어왔어요');
   }
   function askLoginForJoin() {
     if (!joinToken() || modalOpen()) return;
-    app().modal(`<h3>여행에 초대받았어요</h3><p class="mut" style="font-size:14.5px">로그인하면 공유받은 여행에 바로 들어갈 수 있어요.</p>
+    app()
+      .modal(`<h3>여행에 초대받았어요</h3><p class="mut" style="font-size:14.5px">로그인하면 공유받은 여행에 바로 들어갈 수 있어요.</p>
       <div class="mf"><button class="btn" data-act="close">나중에</button><span class="sp"></span><button class="btn ac" data-act="login">로그인하고 들어가기</button></div>`);
   }
 
   // ---------- 실시간 반영 ----------
-  const RT_TABLES = ['trips', 'trip_stops', 'trip_members', 'events', 'event_categories', 'expenses', 'expense_splits', 'packing_items', 'journal_entries', 'trip_photos'];
-  let chan = null, rtTimer = null;
+  const RT_TABLES = [
+    'trips',
+    'trip_stops',
+    'trip_members',
+    'events',
+    'event_categories',
+    'expenses',
+    'expense_splits',
+    'packing_items',
+    'journal_entries',
+    'trip_photos'
+  ];
+  let chan = null,
+    rtTimer = null;
   function startRealtime() {
     if (chan || !sb() || !sb().channel) return;
     chan = sb().channel('tripnote-' + uid);
-    RT_TABLES.forEach(tb => chan.on('postgres_changes', { event: '*', schema: 'public', table: tb }, onRemote));
+    RT_TABLES.forEach(tb =>
+      chan.on('postgres_changes', { event: '*', schema: 'public', table: tb }, onRemote)
+    );
     chan.subscribe();
   }
   function stopRealtime() {
     clearTimeout(rtTimer);
-    if (chan) { try { sb().removeChannel(chan); } catch (e) {} chan = null; }
+    if (chan) {
+      try {
+        sb().removeChannel(chan);
+      } catch (e) {}
+      chan = null;
+    }
   }
   // 알림에서 어느 여행이 바뀌었는지 알아내요. 모르면(삭제 알림 등) null → 전부 다시 받아요.
-  let rtIds = new Set(), rtAll = false;
+  let rtIds = new Set(),
+    rtAll = false;
   function tripOfChange(p) {
     const row = (p && (p.new && Object.keys(p.new).length ? p.new : p.old)) || {};
     if (p && p.table === 'trips') return row.id || null;
     if (row.trip_id) return row.trip_id;
     if (p && p.table === 'expense_splits' && row.expense_id) {
-      const t = app().data().trips.find(t => (t.exp || []).some(x => x.sid === row.expense_id));
+      const t = app()
+        .data()
+        .trips.find(t => (t.exp || []).some(x => x.sid === row.expense_id));
       return t ? t.sid : null;
     }
     return null;
   }
   function onRemote(p) {
-    if (p !== undefined) { const id = tripOfChange(p); if (id) rtIds.add(id); else rtAll = true; }
+    if (p !== undefined) {
+      const id = tripOfChange(p);
+      if (id) rtIds.add(id);
+      else rtAll = true;
+    }
     clearTimeout(rtTimer);
     rtTimer = setTimeout(() => {
       if (!uid || stopped) return;
-      if (running || (app().busy && app().busy())) return onRemote();   // 저장 중·입력 중이면 조금 뒤에
+      if (running || (app().busy && app().busy())) return onRemote(); // 저장 중·입력 중이면 조금 뒤에
       const ids = rtAll || !rtIds.size ? null : [...rtIds];
-      rtIds = new Set(); rtAll = false;
+      rtIds = new Set();
+      rtAll = false;
       run(true, ids);
     }, RT_DELAY);
   }
@@ -912,13 +1356,30 @@
       stopped = true;
       clearTimeout(timer);
       stopRealtime();
-      while (running && current) { try { await current; } catch (e) {} }
+      while (running && current) {
+        try {
+          await current;
+        } catch (e) {}
+      }
     },
-    askAgain() { if (!uid) return; askUpload(true).then(() => schedule(0)); },
-    showInvites() { checkInvites(true); },
-    joinUrl(t) { return t && t.ltok ? `${location.origin}${location.pathname}?join=${encodeURIComponent(t.ltok)}` : ''; },
+    askAgain() {
+      if (!uid) return;
+      askUpload(true).then(() => schedule(0));
+    },
+    showInvites() {
+      checkInvites(true);
+    },
+    joinUrl(t) {
+      return t && t.ltok
+        ? `${location.origin}${location.pathname}?join=${encodeURIComponent(t.ltok)}`
+        : '';
+    },
     // 로그인 없이 보는 공개 보기 페이지 주소
-    viewUrl(t) { return t && t.ptok ? `${location.origin}${location.pathname.replace(/[^/]*$/, '')}view.html?p=${encodeURIComponent(t.ptok)}` : ''; },
+    viewUrl(t) {
+      return t && t.ptok
+        ? `${location.origin}${location.pathname.replace(/[^/]*$/, '')}view.html?p=${encodeURIComponent(t.ptok)}`
+        : '';
+    },
     // 공개 링크 켜기/끄기 (여행을 만든 사람만). 성공하면 새 토큰(끄면 '')을 돌려줘요
     async setPublic(t, on) {
       if (!uid || !t || !t.sid) throw new Error('먼저 계정에 올린 여행만 공개할 수 있어요');
@@ -933,7 +1394,9 @@
   window.TN_onSave = function (D) {
     if (!uid) return;
     // 로그인한 상태에서 새로 만든 여행은 자동으로 내 계정 여행이 돼요
-    D.trips.forEach(t => { if (!t.acct && !t.localOnly && asked && !pendingAsk.has(t.id)) t.acct = uid; });
+    D.trips.forEach(t => {
+      if (!t.acct && !t.localOnly && asked && !pendingAsk.has(t.id)) t.acct = uid;
+    });
     schedule();
   };
 
@@ -943,12 +1406,21 @@
     uid = next;
     asked = false;
     pulled = false;
-    if (!uid) { stopRealtime(); status(null); askLoginForJoin(); return; }
+    if (!uid) {
+      stopRealtime();
+      status(null);
+      askLoginForJoin();
+      return;
+    }
     stopped = false;
     status('busy', '불러오는 중…');
     full()
-      .finally(() => { if (app().loaded) app().loaded(); startRealtime(); })
-      .then(doJoin).then(() => checkInvites(false));
+      .finally(() => {
+        if (app().loaded) app().loaded();
+        startRealtime();
+      })
+      .then(doJoin)
+      .then(() => checkInvites(false));
   }
 
   // auth.js보다 먼저 또는 나중에 불려도 동작하도록
@@ -956,16 +1428,34 @@
     const A = window.TN_AUTH;
     if (!A || !app()) return false;
     const orig = window.TN_onAuth;
-    window.TN_onAuth = function (u) { if (orig) orig(u); if (!u && uid === null) askLoginForJoin(); onUser(u); };
-    if (A.ready) { if (A.user) onUser(A.user); else askLoginForJoin(); }
+    window.TN_onAuth = function (u) {
+      if (orig) orig(u);
+      if (!u && uid === null) askLoginForJoin();
+      onUser(u);
+    };
+    if (A.ready) {
+      if (A.user) onUser(A.user);
+      else askLoginForJoin();
+    }
     return true;
   }
-  if (!hook()) { document.addEventListener('DOMContentLoaded', hook, { once: true }); }
+  if (!hook()) {
+    document.addEventListener('DOMContentLoaded', hook, { once: true });
+  }
 
-  window.addEventListener('online', () => { if (uid) full(); });
+  window.addEventListener('online', () => {
+    if (uid) full();
+  });
   // 실시간 알림을 놓쳤을 때를 대비해 2분마다 한 번 더 불러와요 (화면을 보고 있을 때만)
   setInterval(() => {
-    if (uid && !stopped && !running && document.visibilityState === 'visible' && !(app().busy && app().busy())) full().then(() => checkInvites(false));
+    if (
+      uid &&
+      !stopped &&
+      !running &&
+      document.visibilityState === 'visible' &&
+      !(app().busy && app().busy())
+    )
+      full().then(() => checkInvites(false));
   }, 120000);
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible' && uid && !running) full();

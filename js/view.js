@@ -4,23 +4,54 @@
  */
 (function () {
   const $ = s => document.querySelector(s);
-  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const esc = s =>
+    String(s == null ? '' : s).replace(
+      /[&<>"']/g,
+      c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]
+    );
   const BUCKET = 'trip-photos';
-  const CATS = { fly: ['항공', '#6a5cff'], move: ['이동', '#2f7fd6'], stay: ['숙소', '#0b8584'], food: ['식사', '#e0962b'], see: ['관광', '#f2522e'], shop: ['쇼핑', '#d23f84'], rest: ['휴식', '#1aa36b'], etc: ['기타', '#7b7f88'] };
+  const CATS = {
+    fly: ['항공', '#6a5cff'],
+    move: ['이동', '#2f7fd6'],
+    stay: ['숙소', '#0b8584'],
+    food: ['식사', '#e0962b'],
+    see: ['관광', '#f2522e'],
+    shop: ['쇼핑', '#d23f84'],
+    rest: ['휴식', '#1aa36b'],
+    etc: ['기타', '#7b7f88']
+  };
   const CO = {};
-  try { String(window.RAW || (typeof RAW !== 'undefined' ? RAW : '')).split('\n').forEach(l => { const p = l.split('|'); if (p[0] && p[1]) CO[p[0].trim()] = p[1]; }); } catch (e) {}
+  try {
+    String(window.RAW || (typeof RAW !== 'undefined' ? RAW : ''))
+      .split('\n')
+      .forEach(l => {
+        const p = l.split('|');
+        if (p[0] && p[1]) CO[p[0].trim()] = p[1];
+      });
+  } catch (e) {}
 
-  const pd = s => { const [y, m, d] = String(s).split('-').map(Number); return new Date(y, m - 1, d); };
+  const pd = s => {
+    const [y, m, d] = String(s).split('-').map(Number);
+    return new Date(y, m - 1, d);
+  };
   const WD = '일월화수목금토';
-  const md = s => { const d = pd(s); return `${d.getMonth() + 1}.${d.getDate()}`; };
+  const md = s => {
+    const d = pd(s);
+    return `${d.getMonth() + 1}.${d.getDate()}`;
+  };
   const mdw = s => `${md(s)} (${WD[pd(s).getDay()]})`;
   const nights = (a, b) => Math.round((pd(b) - pd(a)) / 864e5);
-  const range = (a, b) => { const A = pd(a), B = pd(b); return `${A.getFullYear()}.${A.getMonth() + 1}.${A.getDate()} – ${A.getFullYear() !== B.getFullYear() ? B.getFullYear() + '.' : ''}${B.getMonth() + 1}.${B.getDate()}`; };
-  const shw = t => t === '23:59' ? '24:00' : t;
+  const range = (a, b) => {
+    const A = pd(a),
+      B = pd(b);
+    return `${A.getFullYear()}.${A.getMonth() + 1}.${A.getDate()} – ${A.getFullYear() !== B.getFullYear() ? B.getFullYear() + '.' : ''}${B.getMonth() + 1}.${B.getDate()}`;
+  };
+  const shw = t => (t === '23:59' ? '24:00' : t);
 
   function fail(title, msg) {
     document.title = '여행 노트';
-    $('#v').innerHTML = `<div class="vempty"><div class="big">🧳</div><h1>${esc(title)}</h1><p>${esc(msg)}</p><a class="btn ac" href="./">여행 노트 열기</a></div>`;
+    $('#v').innerHTML =
+      `<div class="vempty"><div class="big">🧳</div><h1>${esc(title)}</h1><p>${esc(msg)}</p><a class="btn ac" href="./">여행 노트 열기</a></div>`;
   }
 
   async function signed(sb, paths) {
@@ -28,29 +59,55 @@
     if (!paths.length) return out;
     try {
       const r = await sb.storage.from(BUCKET).createSignedUrls(paths, 3600);
-      (r.data || []).forEach(x => { if (x && x.signedUrl && x.path) out[x.path] = x.signedUrl; });
-    } catch (e) { /* 사진 없이 보여 줘요 */ }
+      (r.data || []).forEach(x => {
+        if (x && x.signedUrl && x.path) out[x.path] = x.signedUrl;
+      });
+    } catch (e) {
+      /* 사진 없이 보여 줘요 */
+    }
     return out;
   }
 
   function render(T, U) {
     const pics = [...(T.photos || []), ...(T.journal || []).map(j => j.pic)].filter(Boolean);
     const cover = (T.cover && U[T.cover]) || pics.map(p => U[p]).find(Boolean) || '';
-    const cats = {}; Object.keys(CATS).forEach(k => cats[k] = CATS[k]); (T.cats || []).forEach(c => cats[c.k] = [c.n, c.c]);
-    const n = nights(T.start, T.end), done = T.status === 'done';
-    const route = (T.stops || []).map(s => `<span class="stop"><b>${esc(s.c)}</b><small>${esc(CO[s.co] || s.co)} · ${md(s.from)}–${md(s.to)}</small></span>`).join('<i class="arr">→</i>');
+    const cats = {};
+    Object.keys(CATS).forEach(k => (cats[k] = CATS[k]));
+    (T.cats || []).forEach(c => (cats[c.k] = [c.n, c.c]));
+    const n = nights(T.start, T.end),
+      done = T.status === 'done';
+    const route = (T.stops || [])
+      .map(
+        s =>
+          `<span class="stop"><b>${esc(s.c)}</b><small>${esc(CO[s.co] || s.co)} · ${md(s.from)}–${md(s.to)}</small></span>`
+      )
+      .join('<i class="arr">→</i>');
     document.title = `${T.title} · 여행 노트`;
 
     // 일정: 날짜별로
-    const days = {}; (T.events || []).forEach(e => (days[e.d] = days[e.d] || []).push(e));
-    const sched = Object.keys(days).sort().map(d => `<div class="day"><h3>${mdw(d)}<small>${esc(cityOn(T, d))}</small></h3><ul>${days[d].map(e => {
-      const c = cats[e.cat] || cats.etc;
-      return `<li><span class="tm num">${e.s}–${shw(e.e)}</span><i class="dot" style="background:${esc(c[1])}" title="${esc(c[0])}"></i><div><b>${esc(e.x)}</b>${e.loc ? `<small>${esc(e.loc)}</small>` : ''}</div></li>`;
-    }).join('')}</ul></div>`).join('');
+    const days = {};
+    (T.events || []).forEach(e => (days[e.d] = days[e.d] || []).push(e));
+    const sched = Object.keys(days)
+      .sort()
+      .map(
+        d =>
+          `<div class="day"><h3>${mdw(d)}<small>${esc(cityOn(T, d))}</small></h3><ul>${days[d]
+            .map(e => {
+              const c = cats[e.cat] || cats.etc;
+              return `<li><span class="tm num">${e.s}–${shw(e.e)}</span><i class="dot" style="background:${esc(c[1])}" title="${esc(c[0])}"></i><div><b>${esc(e.x)}</b>${e.loc ? `<small>${esc(e.loc)}</small>` : ''}</div></li>`;
+            })
+            .join('')}</ul></div>`
+      )
+      .join('');
 
     // 기록
     const jr = (T.journal || []).filter(j => j.text || (j.pic && U[j.pic]));
-    const journal = jr.map(j => `<article class="jr"><div class="jh">${mdw(j.d)}${j.tm ? ` · ${j.tm}` : ''}</div>${j.pic && U[j.pic] ? `<img src="${esc(U[j.pic])}" alt="여행 기록 사진" loading="lazy" data-big>` : ''}${j.text ? `<p>${esc(j.text)}</p>` : ''}</article>`).join('');
+    const journal = jr
+      .map(
+        j =>
+          `<article class="jr"><div class="jh">${mdw(j.d)}${j.tm ? ` · ${j.tm}` : ''}</div>${j.pic && U[j.pic] ? `<img src="${esc(U[j.pic])}" alt="여행 기록 사진" loading="lazy" data-big>` : ''}${j.text ? `<p>${esc(j.text)}</p>` : ''}</article>`
+      )
+      .join('');
 
     const photos = (T.photos || []).map(p => U[p]).filter(Boolean);
 
@@ -67,31 +124,59 @@
       <footer>이 페이지는 여행을 만든 사람이 공개한 내용만 보여 줘요. 공개를 끄면 이 링크는 더 이상 열리지 않아요.</footer>`;
   }
 
-  function cityOn(T, d) { let c = (T.stops || [])[0]; (T.stops || []).forEach(s => { if (s.from <= d && d <= s.to) c = s; }); return c ? c.c : ''; }
+  function cityOn(T, d) {
+    let c = (T.stops || [])[0];
+    (T.stops || []).forEach(s => {
+      if (s.from <= d && d <= s.to) c = s;
+    });
+    return c ? c.c : '';
+  }
 
   // 사진 크게 보기
   document.addEventListener('click', e => {
     const im = e.target.closest('img[data-big]');
     const lb = $('#lb');
-    if (im) { lb.querySelector('img').src = im.src; lb.hidden = false; return; }
+    if (im) {
+      lb.querySelector('img').src = im.src;
+      lb.hidden = false;
+      return;
+    }
     if (e.target.closest('#lb')) lb.hidden = true;
   });
-  document.addEventListener('keydown', e => { if (e.key === 'Escape') $('#lb').hidden = true; });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') $('#lb').hidden = true;
+  });
 
   async function main() {
     const tok = new URLSearchParams(location.search).get('p') || '';
     const C = window.TN_CONFIG || {};
     if (!tok) return fail('링크가 올바르지 않아요', '받은 링크 전체를 다시 열어 보세요.');
-    if (!C.supabaseUrl || !C.supabaseKey || !window.supabase) return fail('잠시 후 다시 열어 주세요', '여행 노트 서버에 연결하지 못했어요.');
-    const sb = window.supabase.createClient(C.supabaseUrl, C.supabaseKey, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } });
+    if (!C.supabaseUrl || !C.supabaseKey || !window.supabase)
+      return fail('잠시 후 다시 열어 주세요', '여행 노트 서버에 연결하지 못했어요.');
+    const sb = window.supabase.createClient(C.supabaseUrl, C.supabaseKey, {
+      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }
+    });
     let r;
-    try { r = await sb.rpc('public_trip', { p_token: tok }); } catch (e) { r = { error: e }; }
-    if (r.error) return fail('잠시 후 다시 열어 주세요', '여행을 불러오지 못했어요. 인터넷 연결을 확인해 주세요.');
-    if (!r.data) return fail('볼 수 없는 링크예요', '여행을 만든 사람이 공개를 껐거나, 링크가 바뀌었어요.');
+    try {
+      r = await sb.rpc('public_trip', { p_token: tok });
+    } catch (e) {
+      r = { error: e };
+    }
+    if (r.error)
+      return fail(
+        '잠시 후 다시 열어 주세요',
+        '여행을 불러오지 못했어요. 인터넷 연결을 확인해 주세요.'
+      );
+    if (!r.data)
+      return fail('볼 수 없는 링크예요', '여행을 만든 사람이 공개를 껐거나, 링크가 바뀌었어요.');
     const T = r.data;
-    const paths = [...new Set([T.cover, ...(T.photos || []), ...(T.journal || []).map(j => j.pic)].filter(Boolean))];
-    render(T, {});                       // 글부터 바로 보여 주고
-    if (paths.length) render(T, await signed(sb, paths));   // 사진이 준비되면 다시 그려요
+    const paths = [
+      ...new Set(
+        [T.cover, ...(T.photos || []), ...(T.journal || []).map(j => j.pic)].filter(Boolean)
+      )
+    ];
+    render(T, {}); // 글부터 바로 보여 주고
+    if (paths.length) render(T, await signed(sb, paths)); // 사진이 준비되면 다시 그려요
   }
   main();
 })();

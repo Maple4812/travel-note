@@ -1,7 +1,7 @@
 /* 여행 노트 — 다른 화면
- * 여행 돌아보기(세계 지도), 새 여행, 설정, 공유·초대, 공개 링크
+ * 여행 돌아보기(세계 지도), 새 여행, 설정, 공유·초대, 로그인, 공개 링크
  *
- * 화면 코드는 js/app/ 안의 파일 13개로 나뉘어 있고, index.html에서 번호 순서대로 불러와요.
+ * 화면 코드는 js/app/ 안의 파일 16개로 나뉘어 있고, index.html에서 번호 순서대로 불러와요.
  * 파일끼리는 같은 전역 이름(const·function)을 함께 써요. 페이지를 열 때 바로 실행되는 코드는
  * 앞 번호 파일에 있는 것만 쓸 수 있어요.
  */
@@ -376,3 +376,333 @@ function pubBox(t) {
 }
 const summary = t =>
   `[여행 노트] ${t.title}\n${t.start} ~ ${t.end} (${nights(t)}박 ${nights(t) + 1}일)\n${t.stops.map(s => s.c).join(' → ')}${t.rate ? '\n' + '★'.repeat(t.rate) : ''}${t.memo ? '\n' + t.memo : ''}${link(t) ? '\n' + link(t) : ''}`;
+
+/* ---------- 클릭 처리 (다른 화면) ----------
+ * 숫자는 확인 순서예요. 작은 번호부터 차례로 확인하고, 처리했으면 NEXT가 아닌 값을 돌려줘요. */
+onClick(14, function clickViews(e, b, d, t) {
+  if (d.act === 'invite') return invite();
+  if (d.act === 'cover') return coverModal(t);
+  return NEXT;
+});
+
+onClick(22, function clickViews2(e, b, d, t) {
+  if (d.act === 'deltrip') {
+    const others = t.members.filter(m => m.role !== 'owner').length,
+      pics = allPics(t).length,
+      jr = (t.jr || []).length;
+    return modal(`<h3>‘${esc(t.title)}’을(를) 삭제할까요?</h3><p class="mut">${t.status === 'done' ? '다녀온 여행 기록' : '여행 계획'}과 안에 담긴 내용이 모두 지워져요.</p>
+  <div class="delx"><span>일정 <b>${t.ev.length}개</b> · 경비 <b>${t.exp.length}건</b> · 여행 일기 <b>${jr}개</b> · 사진 <b>${pics}장</b></span>${others ? `<span>함께하는 <b>${others}명</b>도 이 여행을 더 이상 볼 수 없어요.</span>` : ''}</div>
+  <label style="margin-top:12px">확인을 위해 여행 이름을 입력해 주세요<input id="delName" autocomplete="off" placeholder="${esc(t.title)}"></label>
+  <div class="mf"><button class="btn" data-act="close">취소</button><button class="btn ac" id="delGo" data-act="delgo" style="background:var(--red);border-color:var(--red)" disabled>삭제하기</button></div>`);
+  }
+  if (d.act === 'delgo') {
+    if ($('#delName').value.trim() !== t.title.trim()) return;
+    const idx = D.trips.indexOf(t),
+      snap = t;
+    D.trips.splice(idx, 1);
+    closeM();
+    const nx = D.trips.find(x => x.status === snap.status);
+    if (nx) {
+      S.view = 'trip';
+      S.id = nx.id;
+    } else S.view = snap.status === 'done' ? 'past' : 'new';
+    setSec('');
+    render();
+    return toast(`‘${snap.title}’을(를) 삭제했어요`, '되돌리기', () => {
+      D.trips.splice(Math.min(idx, D.trips.length), 0, snap);
+      S.view = 'trip';
+      S.id = snap.id;
+      setSec('');
+      render();
+      toast('삭제를 취소했어요');
+    });
+  }
+  if (d.act === 'shareM') {
+    setSec('review');
+    return render();
+  }
+  if (d.act === 'finish') {
+    t.status = 'done';
+    t.keep = false;
+    t.auto = false;
+    t.rate = t.rate || 0;
+    t.pics = t.pics || [];
+    setSec('review');
+    toast('여행 돌아보기로 옮겼어요');
+    return render();
+  }
+  if (d.act === 'unfinish') {
+    t.status = 'plan';
+    t.keep = true;
+    t.auto = false;
+    setSec('');
+    toast('계획 중인 여행으로 되돌렸어요');
+    return render();
+  }
+  if (d.act === 'replan') {
+    const off = diff(t.start, addD(TODAY, 30));
+    const n = JSON.parse(JSON.stringify(t));
+    Object.assign(n, {
+      id: 't' + Date.now(),
+      title: t.title + ' (다시)',
+      status: 'plan',
+      start: addD(t.start, off),
+      end: addD(t.end, off),
+      fbook: {},
+      hbook: {},
+      exp: [],
+      pack: [{ x: '여권', d: false }],
+      rate: 0,
+      memo: '',
+      pics: [],
+      keep: false,
+      auto: false,
+      members: [own()],
+      access: 'restricted'
+    });
+    n.stops.forEach(s => {
+      s.from = addD(s.from, off);
+      s.to = addD(s.to, off);
+    });
+    n.ev = n.ev.filter(x => !x.auto).map(x => ({ ...x, id: uid(), d: addD(x.d, off) }));
+    D.trips.unshift(n);
+    S.id = n.id;
+    S.view = 'trip';
+    setSec('');
+    toast('이 여행을 바탕으로 새 계획을 만들었어요');
+    return render();
+  }
+  if (d.act === 'reset') {
+    if (LOGIN) {
+      const add = seed().trips.filter(x => !D.trips.some(y => y.id === x.id));
+      add.forEach(autoEv);
+      D.trips.push(...add);
+      save();
+      S.view = 'trip';
+      S.id = add[0] ? add[0].id : S.id;
+      setSec('');
+      toast(add.length ? `예시 여행 ${add.length}개를 추가했어요` : '예시 여행이 이미 있어요');
+      return render();
+    }
+    D = seed();
+    D.trips.forEach(autoEv);
+    applyTheme();
+    S.view = 'trip';
+    S.id = 'jp26';
+    setSec('');
+    toast('초기화했어요');
+    return render();
+  }
+  if (d.act === 'addstop') return picker('add');
+  return NEXT;
+});
+
+onClick(51, function clickViews3(e, b, d, t) {
+  if (d.act === 'login') {
+    const A = window.TN_AUTH;
+    if (!A) return;
+    return modal(`<div class="lgm"><div class="logo lg"><i>${ic('pl', 22)}</i></div><h3>여행 노트 시작하기</h3><p class="mut">로그인하면 여행을 여러 기기에서 이어서 보고, 친구와 함께 고칠 수 있어요.</p>
+  ${(A.providers || ['kakao', 'google']).includes('kakao') ? `<button class="btn kko" data-act="auth-kakao"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 3C6.5 3 2 6.6 2 11c0 2.8 1.8 5.3 4.6 6.7l-1 3.7c-.1.4.3.7.6.5l4.3-2.9c.5.1 1 .1 1.5.1 5.5 0 10-3.6 10-8S17.5 3 12 3z"/></svg>카카오로 계속하기</button>` : ''}
+  ${(A.providers || ['kakao', 'google']).includes('google') ? `<button class="btn ggl" data-act="auth-google"><svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>Google로 계속하기</button>` : ''}
+  <p class="note">로그인하면 여행 계획·일정표·경비·준비물·기록과 사진이 계정에 저장돼요. 여권 같은 여행 문서는 이 기기에만 남아요.</p><div class="mf"><button class="btn" data-act="close">나중에</button></div></div>`);
+  }
+  if (d.act === 'auth-kakao' || d.act === 'auth-google') {
+    const A = window.TN_AUTH;
+    if (!A) return;
+    b.disabled = true;
+    b.textContent = '이동하는 중…';
+    A.signIn(d.act.slice(5)).catch(err => {
+      toast('로그인을 시작하지 못했어요: ' + (err.message || err));
+      b.disabled = false;
+    });
+    return;
+  }
+  if (d.invm) {
+    const m = t.members.find(x => x.id === d.invm);
+    return m && inviteMember(t, m);
+  }
+  if (d.act === 'sync-invites') {
+    window.TN_SYNC?.showInvites();
+    return;
+  }
+  if (d.act === 'sync-upload') {
+    window.TN_SYNC?.askAgain();
+    return;
+  }
+  if (d.act === 'logout') {
+    (async () => {
+      try {
+        if (window.TN_SYNC && TN_SYNC.stop) await TN_SYNC.stop();
+        await window.TN_AUTH?.signOut();
+      } catch (e) {
+        toast('로그아웃하지 못했어요');
+        return;
+      }
+      if (LOGIN) {
+        D.trips = [];
+        D.me = { ...ME };
+        try {
+          localStorage.setItem('tripnote-v4', JSON.stringify(D));
+        } catch (e) {}
+        Object.assign(S, home());
+        S.sec = '';
+        render();
+        gate();
+      }
+      toast('로그아웃했어요');
+    })();
+    return;
+  }
+  return NEXT;
+});
+
+onClick(73, function clickViews4(e, b, d, t) {
+  if (d.wz) {
+    const v = WV || WB();
+    return wZoomAt(v[0] + v[2] / 2, v[1] + v[3] / 2, +d.wz > 0 ? 2 : 0.5);
+  }
+  if (d.wc || d.wreset !== undefined) {
+    if (S.wpan) return;
+    if (d.wreset !== undefined && b.closest('.wfull,.wph')) return wReset();
+    clearTimeout(WCT);
+    const k = d.wc;
+    WCT = setTimeout(() => {
+      k ? wZoom(k) : wReset();
+    }, 260);
+    return;
+  }
+  if (d.act === 'wlist') return wList();
+  if (d.wgo) {
+    closeM();
+    $('#wmap')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    return setTimeout(() => wZoom(d.wgo), 250);
+  }
+  if (d.wplan) {
+    S.nf = {
+      t: '',
+      dest: { co: d.wplan, c: CO[d.wplan].cities[0].n },
+      s: addD(TODAY, 30),
+      e: addD(TODAY, 34)
+    };
+    S.view = 'new';
+    return render();
+  }
+  return NEXT;
+});
+
+onClick(80, function clickViews5(e, b, d, t) {
+  if (d.cvmode) {
+    if (d.cvmode === 'auto') {
+      delete t.coverPic;
+      t.coverMode = 'auto';
+    } else {
+      delete t.coverPic;
+      t.coverMode = 'none';
+    }
+    S.ks = 1;
+    render();
+    toast(d.cvmode === 'auto' ? '기록 사진에서 자동으로 골라요' : '기본 그림으로 바꿨어요');
+    return coverModal(t);
+  }
+  if (d.cvpick !== undefined) {
+    t.coverPic = allPics(t)[+d.cvpick];
+    t.coverMode = 'custom';
+    S.ks = 1;
+    render();
+    toast('대표 사진을 바꿨어요');
+    return coverModal(t);
+  }
+  return NEXT;
+});
+
+onClick(90, function clickViews6(e, b, d, t) {
+  if (d.accept) {
+    const m = t.members.find(x => x.id === d.accept);
+    m.st = 'ok';
+    if (!m.name) m.name = m.email.split('@')[0];
+    render();
+    toast(`${m.name}님이 초대를 수락했어요`);
+    return invite();
+  }
+  return NEXT;
+});
+
+onClick(92, function clickViews7(e, b, d, t) {
+  if (d.rmstop) {
+    t.stops.splice(+d.rmstop, 1);
+    t.stops[0].from = t.start;
+    t.stops.at(-1).to = t.end;
+    t.hbook = {};
+    t.hsw = {};
+    if (t.fp) {
+      t.fp.to = mainAps(t.stops[0])[0];
+      t.fp.back = mainAps(t.stops.at(-1))[0];
+    }
+    autoEv(t);
+    return render();
+  }
+  return NEXT;
+});
+
+onClick(98, function clickViews8(e, b, d, t) {
+  if (d.unit) {
+    D.set.unit = d.unit;
+    S.ks = 1;
+    return render();
+  }
+  if (d.thm) {
+    D.set.theme = d.thm;
+    applyTheme();
+    S.ks = 1;
+    toast(
+      d.thm === 'system'
+        ? '기기 설정을 따라가요'
+        : d.thm === 'dark'
+          ? '다크 모드로 바꿨어요'
+          : '라이트 모드로 바꿨어요'
+    );
+    return render();
+  }
+  if (d.soon) return toast(`${d.soon}는 제휴 프로그램 연동 후 열릴 예정이에요`);
+  if (d.copy) return copy(d.copy, d.cmsg || '링크를 복사했어요');
+  if (d.pub) {
+    if (d.pub === 'off' && !d.ok)
+      return modal(
+        `<h3>공개 링크를 끌까요?</h3><p class="mut">이미 보낸 링크는 더 이상 열리지 않아요. 다시 켜면 새 링크가 만들어져요.</p><div class="mf"><button class="btn" data-act="close">취소</button><button class="btn ac" style="background:var(--red);border-color:var(--red)" data-pub="off" data-ok="1">공개 끄기</button></div>`
+      );
+    b.disabled = true;
+    TN_SYNC.setPublic(t, d.pub === 'on')
+      .then(() => {
+        closeM();
+        save();
+        S.ks = 1;
+        render();
+        toast(d.pub === 'on' ? '공개 링크를 만들었어요' : '공개 링크를 껐어요');
+      })
+      .catch(e => {
+        b.disabled = false;
+        toast(e.message || '공개 설정을 바꾸지 못했어요');
+      });
+    return;
+  }
+  if (d.share) {
+    const txt = summary(t);
+    const m = $('#mailt');
+    if (d.share === 'link') return copy(link(t), '링크를 복사했어요');
+    if (d.share === 'kakao') return copy(txt, '내용을 복사했어요. 카카오톡 대화방에 붙여 넣으세요');
+    if (d.share === 'insta') {
+      copy(txt, '내용을 복사했어요. 인스타그램 DM에 붙여 넣으세요');
+      if (m)
+        m.innerHTML =
+          '인스타그램 DM 열기: <a href="https://www.instagram.com/direct/inbox/" target="_blank" rel="noopener">instagram.com/direct</a>';
+      return;
+    }
+    if (d.share === 'mail') {
+      if (m)
+        m.innerHTML = `<a href="mailto:?subject=${encodeURIComponent(t.title)}&body=${encodeURIComponent(txt)}">메일 앱에서 열기</a> · 열리지 않으면 복사된 내용을 붙여 넣으세요.`;
+      copy(txt, '메일 내용을 복사했어요');
+      return;
+    }
+  }
+  return NEXT;
+});

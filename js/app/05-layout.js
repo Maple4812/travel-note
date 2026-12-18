@@ -1,7 +1,7 @@
 /* 여행 노트 — 화면 틀
  * 사이드바, 위쪽 막대, 로그인 화면, 섹션 탭, render(), 뒤로가기
  *
- * 화면 코드는 js/app/ 안의 파일 13개로 나뉘어 있고, index.html에서 번호 순서대로 불러와요.
+ * 화면 코드는 js/app/ 안의 파일 16개로 나뉘어 있고, index.html에서 번호 순서대로 불러와요.
  * 파일끼리는 같은 전역 이름(const·function)을 함께 써요. 페이지를 열 때 바로 실행되는 코드는
  * 앞 번호 파일에 있는 것만 쓸 수 있어요.
  */
@@ -300,3 +300,47 @@ addEventListener('popstate', e => {
 });
 const ro = new ResizeObserver(() => drawRoute());
 ro.observe($('#view'));
+
+/* ---------- 클릭 처리 (화면 틀) ----------
+ * 숫자는 확인 순서예요. 작은 번호부터 차례로 확인하고, 처리했으면 NEXT가 아닌 값을 돌려줘요. */
+onClick(11, function clickLayout(e, b, d, t) {
+  if (d.act === 'close') {
+    if (e.target === b || b.tagName === 'BUTTON') closeM();
+    return;
+  }
+  if (d.go) {
+    const [v, id] = d.go.split(':');
+    S.view = v;
+    if (id) {
+      S.id = id;
+      setSec('');
+    }
+    if (S.mob) $('#app').classList.remove('mopen');
+    return render();
+  }
+  if (d.act === 'side') {
+    S.mob ? $('#app').classList.toggle('mopen') : $('#app').classList.toggle('closed');
+    setTimeout(drawRoute, 340);
+    return;
+  }
+  return NEXT;
+});
+
+onClick(34, function clickLayout2(e, b, d, t) {
+  if (d.tabsc) {
+    const tb = $('#tabs');
+    tb?.scrollBy({ left: +d.tabsc * Math.max(160, tb.clientWidth * 0.6), behavior: 'smooth' });
+    return;
+  }
+  return NEXT;
+});
+
+onClick(37, function clickLayout3(e, b, d, t) {
+  if (d.sec !== undefined) {
+    if (S.tabDrag && b.closest('#tabs')) return;
+    if (S.view !== 'trip') S.view = 'trip';
+    setSec(d.sec);
+    return render();
+  }
+  return NEXT;
+});

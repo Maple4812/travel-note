@@ -1,7 +1,7 @@
 /* 여행 노트 — 공통 도구
- * 날짜·숫자·HTML 이스케이프, 아이콘, 토스트, 모달 같은 작은 도우미
+ * 날짜·숫자·HTML 이스케이프, 아이콘, 토스트, 모달, 클릭 처리 등록(onClick) 같은 작은 도우미
  *
- * 화면 코드는 js/app/ 안의 파일 13개로 나뉘어 있고, index.html에서 번호 순서대로 불러와요.
+ * 화면 코드는 js/app/ 안의 파일 16개로 나뉘어 있고, index.html에서 번호 순서대로 불러와요.
  * 파일끼리는 같은 전역 이름(const·function)을 함께 써요. 페이지를 열 때 바로 실행되는 코드는
  * 앞 번호 파일에 있는 것만 쓸 수 있어요.
  */
@@ -137,3 +137,13 @@ function modal(h) {
   $('#ov').classList.add('on');
 }
 const closeM = () => $('#ov').classList.remove('on');
+
+/* 클릭 처리 등록: 각 파일이 onClick(순서, 함수)로 자기 버튼 처리를 등록해요.
+ * 처리 함수는 (e, b, d, t)를 받아요. e 이벤트, b 누른 요소, d 그 요소의 data-속성, t 지금 여행.
+ * 처리하지 않았으면 NEXT를 돌려줘서 다음 함수가 확인하게 해요. */
+const NEXT = Symbol('다음 처리로');
+const CLICKS = [];
+function onClick(order, fn) {
+  CLICKS.push([order, fn]);
+  CLICKS.sort((a, b) => a[0] - b[0]);
+}

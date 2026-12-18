@@ -1,7 +1,7 @@
 /* 여행 노트 — 빠른 검색
  * Ctrl/⌘+K 검색창
  *
- * 화면 코드는 js/app/ 안의 파일 13개로 나뉘어 있고, index.html에서 번호 순서대로 불러와요.
+ * 화면 코드는 js/app/ 안의 파일 16개로 나뉘어 있고, index.html에서 번호 순서대로 불러와요.
  * 파일끼리는 같은 전역 이름(const·function)을 함께 써요. 페이지를 열 때 바로 실행되는 코드는
  * 앞 번호 파일에 있는 것만 쓸 수 있어요.
  */
@@ -301,4 +301,11 @@ document.addEventListener('keydown', e => {
     e.preventDefault();
     qsOpen();
   }
+});
+
+/* ---------- 클릭 처리 (빠른 검색) ----------
+ * 숫자는 확인 순서예요. 작은 번호부터 차례로 확인하고, 처리했으면 NEXT가 아닌 값을 돌려줘요. */
+onClick(21, function clickSearch(e, b, d, t) {
+  if (d.act === 'qs') return qsOpen();
+  return NEXT;
 });

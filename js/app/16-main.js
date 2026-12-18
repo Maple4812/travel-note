@@ -1,0 +1,567 @@
+/* 여행 노트 — 시작과 이벤트 연결
+ * 클릭·입력·키보드 이벤트 연결, 테마, 처음 화면 그리기
+ *
+ * 화면 코드는 js/app/ 안의 파일 16개로 나뉘어 있고, index.html에서 번호 순서대로 불러와요.
+ * 파일끼리는 같은 전역 이름(const·function)을 함께 써요. 페이지를 열 때 바로 실행되는 코드는
+ * 앞 번호 파일에 있는 것만 쓸 수 있어요.
+ */
+// 클릭 처리: 누른 요소(b)와 data-속성(d), 지금 여행(t)을 구한 뒤,
+// 각 파일에서 onClick으로 등록한 처리 함수를 번호 순서대로 불러요. NEXT가 아닌 값을 돌려주면 거기서 끝나요.
+document.addEventListener('click', e => {
+  if (S.cp && !e.target.closest('#pop')) {
+    const tr = e.target.closest('[data-cal]'),
+      k = S.cp.key;
+    closePop();
+    if (!tr || tr.dataset.cal === k) return;
+  }
+  const b = e.target.closest(
+    '[data-cal],[data-cd],[data-cm],[data-cpa],[data-cpx],[data-whi],[data-tok],[data-thm],[data-wz],[data-cvmode],[data-cvpick],[data-tabsc],[data-wc],[data-wreset],[data-wgo],[data-wplan],[data-docv],[data-docdel],[data-docdel2],[data-evdur],[data-sv],[data-vday],[data-tmn],[data-tadd],[data-dj],[data-stp],[data-hswdel],[data-apset],[data-apfind],[data-apick],[data-fsel],[data-hbdel],[data-soon],[data-go],[data-act],[data-sec],[data-sort],[data-pf],[data-ph],[data-dx],[data-dp],[data-rate],[data-share],[data-copy],[data-unit],[data-calday],[data-slot],[data-ev],[data-hide],[data-pickfor],[data-pc],[data-pco],[data-ct],[data-accept],[data-bc],[data-xdone],[data-dpic],[data-rmstop],[data-spadd],[data-spc],[data-spcity],[data-spev],[data-fo],[data-route],[data-fxc],[data-fxr],[data-pub],[data-jsort],[data-fav],[data-fold],[data-lay],[data-invm]'
+  );
+  if (!b) return;
+  const d = b.dataset,
+    t = T();
+  for (const [, fn] of CLICKS) if (fn(e, b, d, t) !== NEXT) return;
+});
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') {
+    if (DG) return DG.mode === 'rz' ? endRz(false) : endDrag(false);
+    if (S.cp) return closePop();
+    if (S.pick) return clearPick();
+    closeM();
+  }
+  if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.card[data-sec]')) {
+    e.preventDefault();
+    setSec(e.target.dataset.sec);
+    render();
+  }
+});
+document.addEventListener('mouseover', e => {
+  if (S.cp?.mode === 'range' && S.cp.step === 'b') {
+    const c = e.target.closest('#pop [data-cd]');
+    if (c && c.dataset.cd !== S.cp.hv) {
+      S.cp.hv = c.dataset.cd;
+      drawCal();
+    }
+    return;
+  }
+  if (!S.pick) return;
+  const s = e.target.closest('[data-slot]');
+  if (!s) return;
+  const [day, i] = s.dataset.slot.split('|');
+  if (day === S.pick.d) markRange(day, S.pick.i, +i);
+});
+function shrink(f, cb) {
+  const img = new Image();
+  img.onload = () => {
+    const c = document.createElement('canvas'),
+      k = Math.min(1, 480 / Math.max(img.width, img.height));
+    c.width = Math.round(img.width * k);
+    c.height = Math.round(img.height * k);
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    URL.revokeObjectURL(img.src);
+    cb(c.toDataURL('image/jpeg', 0.72));
+  };
+  img.src = URL.createObjectURL(f);
+}
+document.addEventListener('change', e => {
+  const el = e.target,
+    d = el.dataset,
+    t = T();
+  if (el.id === 'tStart' || el.id === 'tEnd') {
+    let a = $('#tStart').value,
+      b = $('#tEnd').value;
+    if (!a || !b) return;
+    if (b < a) b = a;
+    t.start = a;
+    t.end = b;
+    t.stops.forEach(s => {
+      if (s.from < a) s.from = a;
+      if (s.to > b) s.to = b;
+      if (s.from > b) s.from = b;
+      if (s.to < s.from) s.to = s.from;
+    });
+    t.stops[0].from = a;
+    t.stops.at(-1).to = b;
+    autoEv(t);
+    return render();
+  }
+  if (d.fap) {
+    const o = fpOf(t);
+    o[d.fap] = el.value;
+    t.fp = o;
+    S.ks = 1;
+    return render();
+  }
+  if (d.bud !== undefined) {
+    t.bud = parseInt(el.value.replace(/[^0-9]/g, '')) || 0;
+    S.ks = 1;
+    return render();
+  }
+  if (d.hchk) {
+    const o = hpOf(t);
+    o[d.hchk] = el.checked;
+    t.hp = o;
+    autoEv(t);
+    S.ks = 1;
+    return render();
+  }
+  if (d.fchk) {
+    const o = fpOf(t);
+    o[d.fchk] = el.checked;
+    t.fp = o;
+    if (t.fbook?.od || t.fbook?.rd) autoEv(t);
+    S.ks = 1;
+    return render();
+  }
+  if (d.age) {
+    const [k, i] = d.age.split(':'),
+      o = k === 'f' ? fpOf(t) : hpOf(t);
+    o.ages[+i] = +el.value;
+    if (k === 'f') t.fp = o;
+    else t.hp = o;
+    return save();
+  }
+  if (d.stop) {
+    const [i, f] = d.stop.split(':');
+    t.stops[i][f] = el.value;
+    if (t.stops[i].to < t.stops[i].from) t.stops[i].to = t.stops[i].from;
+    return render();
+  }
+  if (d.pk !== undefined) {
+    t.pack[d.pk].d = el.checked;
+    return render();
+  }
+  if (d.set) {
+    D.set[d.set] = el.type === 'checkbox' ? el.checked : el.value;
+    save();
+    return toast('저장했어요');
+  }
+  if (d.me) {
+    D.me[d.me] = el.value;
+    render();
+    return toast('저장했어요');
+  }
+  if (d.role) {
+    const m = t.members.find(x => x.id === d.role);
+    if (el.value === 'remove') {
+      t.members = t.members.filter(x => x.id !== d.role);
+      toast('액세스를 삭제했어요');
+    } else {
+      m.role = el.value;
+      toast(`${RN[el.value]} 권한으로 바꿨어요`);
+    }
+    save();
+    render();
+    return invite();
+  }
+  if (el.id === 'acc') {
+    t.access = el.value;
+    save();
+    render();
+    return invite();
+  }
+  if (el.id === 'lrole') {
+    t.lrole = el.value;
+    save();
+    return toast('링크 권한을 바꿨어요');
+  }
+  if (el.id === 'cvIn' && el.files[0]) {
+    const img = new Image();
+    img.onload = () => {
+      const k = Math.min(1, 1000 / Math.max(img.width, img.height)),
+        c = document.createElement('canvas');
+      c.width = Math.round(img.width * k);
+      c.height = Math.round(img.height * k);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(img.src);
+      t.coverPic = c.toDataURL('image/jpeg', 0.82);
+      t.coverMode = 'custom';
+      S.ks = 1;
+      render();
+      toast('대표 사진을 올렸어요');
+      coverModal(t);
+    };
+    img.src = URL.createObjectURL(el.files[0]);
+    return;
+  }
+  if (el.id === 'docIn' && el.files.length) {
+    addDocs(t, [...el.files]);
+    return;
+  }
+  if (el.id === 'docCat') {
+    S.docCat = el.value;
+    return;
+  }
+  if (el.id === 'phIn') {
+    [...el.files].slice(0, 8).forEach(f =>
+      shrink(f, u => {
+        t.pics = t.pics || [];
+        t.pics.push(u);
+        render();
+      })
+    );
+  }
+  if (el.id === 'jPic' && el.files[0])
+    shrink(el.files[0], u => {
+      S.jPic = u;
+      $('#jPrev').innerHTML = `<img src="${u}" alt="첨부 사진">`;
+    });
+});
+document.addEventListener('input', e => {
+  const el = e.target,
+    t = T();
+  if (el.id === 'memo') {
+    t.memo = el.value;
+    save();
+  }
+  if (el.dataset.bud !== undefined) {
+    const v = el.value.replace(/[^0-9]/g, '');
+    el.value = v ? (+v).toLocaleString('ko-KR') : '';
+  }
+  if (el.id === 'jNoT') {
+    S.jNoT = el.checked;
+    document.querySelector('.jtm').classList.toggle('off', el.checked);
+    return;
+  }
+  if (el.id === 'delName') {
+    $('#delGo').disabled = el.value.trim() !== t.title.trim();
+  }
+  if (el.id === 'apq') drawAp(el.value);
+  if (el.id === 'pq') {
+    S.pk.q = el.value;
+    drawPick();
+  }
+  if (el.dataset.nf) S.nf[el.dataset.nf] = el.value;
+  if (el.dataset.fx) {
+    const [c, s] = el.dataset.fx.split(':'),
+      v = parseFloat(el.value.replace(/,/g, '')) || 0;
+    const o = document.querySelector(`[data-fx="${c}:${s === 'k' ? 'l' : 'k'}"]`);
+    o.value = s === 'k' ? (v / FXR[c]).toFixed(ZD.has(c) ? 0 : 2) : Math.round(v * FXR[c]);
+  }
+});
+document.addEventListener('submit', e => {
+  e.preventDefault();
+  const f = e.target,
+    t = T();
+  if (f.id === 'evF') {
+    let s = $('#eS').value,
+      en = $('#eE').value;
+    if (en === '00:00') en = '23:59';
+    if (tm(en) <= tm(s)) en = ft(Math.min(tm(s) + 30, 1439));
+    const o = {
+      title: $('#eT').value.trim(),
+      d: $('#eD').value,
+      s,
+      e: en,
+      cat: (f.querySelector('[name=cat]:checked') || {}).value || 'etc',
+      loc: $('#eL').value.trim(),
+      memo: $('#eM').value.trim()
+    };
+    if (S.ef?.sp) o.sp = S.ef.sp;
+    const c = parseFloat(($('#eC')?.value || '').replace(/,/g, '')) || 0,
+      cu = $('#eCur')?.value || 'KRW',
+      id = S.ef?.id;
+    const ov = t.ev.filter(
+      x => x.id !== id && x.d === o.d && tm(x.s) < tm(o.e) && tm(x.e) > tm(o.s)
+    );
+    if (ov.length) {
+      S.pend = { o, c, cu, id };
+      return ovAsk(t, o, ov, id);
+    }
+    return saveEv(t, o, c, cu, id);
+  }
+  if (f.id === 'expF') {
+    const a = parseFloat($('#eA').value.replace(/,/g, ''));
+    if (!(a > 0)) return toast('금액을 숫자로 입력하세요');
+    const solo = okM(t).length < 2;
+    const sp = solo ? ['me'] : [...f.querySelectorAll('[name=sp]:checked')].map(x => x.value);
+    if (!sp.length) return toast('나눌 사람을 한 명 이상 고르세요');
+    t.exp.push({
+      id: uid(),
+      x: $('#eX').value.trim(),
+      a,
+      cur: $('#eCu').value,
+      payer: solo ? 'me' : $('#eP').value,
+      split: sp,
+      cat: $('#eK').value,
+      d: $('#eDt').value,
+      pm: (S.pm = $('#ePm').value)
+    });
+    toast('내역을 추가했어요');
+    return render();
+  }
+  if (f.id === 'jF') {
+    const x = $('#jT').value.trim();
+    if (!x && !S.jPic) return toast('내용이나 사진을 넣어 주세요');
+    t.jr = t.jr || [];
+    t.jr.push({
+      id: uid(),
+      d: $('#jD').value,
+      at: Date.now(),
+      tm: S.jNoT ? '' : $('#jTm').value,
+      text: x,
+      pic: S.jPic || ''
+    });
+    S.jPic = null;
+    S.jTm = null;
+    S.ks = 1;
+    toast('기록했어요');
+    return render();
+  }
+  if (f.id === 'fbF') {
+    const g = id => $('#' + id).value;
+    const b = {
+      air: g('fAir').trim(),
+      no: g('fNo').trim().toUpperCase(),
+      od: g('fOD'),
+      oa: g('fOA'),
+      rd: g('fRD'),
+      ra: g('fRA'),
+      price: parseInt(g('fPr').replace(/[^0-9]/g, '')) || 0
+    };
+    if (!b.od && !b.rd) return toast('가는 편이나 오는 편 출발 시간을 골라 주세요');
+    t.fbook = b;
+    syncExp(t, 'flight', `항공권 ${b.air}`.trim(), b.price, '교통');
+    autoEv(t);
+    toast('항공편을 기록하고 일정표에 넣었어요');
+    S.ks = 1;
+    return render();
+  }
+  if (f.dataset.hbf !== undefined) {
+    const i = f.dataset.hbf,
+      fd = new FormData(f);
+    const b = {
+      name: fd.get('name').trim(),
+      addr: isU(fd.get('addr')) ? '' : fd.get('addr').trim(),
+      link: isU(fd.get('addr')) ? fd.get('addr').trim() : '',
+      ci: $('#hci' + i).value || '15:00',
+      co: $('#hco' + i).value || '11:00',
+      price: parseInt(String(fd.get('price')).replace(/[^0-9]/g, '')) || 0
+    };
+    t.hbook = t.hbook || {};
+    t.hbook[i] = b;
+    syncExp(t, 'hotel' + i, `숙소 · ${b.name}`, b.price, '숙소');
+    autoEv(t);
+    toast('숙소를 기록하고 체크인·체크아웃을 일정표에 넣었어요');
+    S.ks = 1;
+    return render();
+  }
+  if (f.id === 'packF') {
+    t.pack.push({ x: $('#pX').value.trim(), d: false });
+    return render();
+  }
+  if (f.id === 'pcF') {
+    const n = $('#pcN').value.trim();
+    if (n) choose(S.pk.co, n);
+    return;
+  }
+  if (f.id === 'invF') {
+    const em = $('#iE').value.trim().toLowerCase();
+    if (t.members.some(m => m.email === em)) return toast('이미 초대한 사람이에요');
+    t.members.push({ id: 'm' + uid(), name: '', email: em, role: $('#iR').value, st: 'pending' });
+    save();
+    render();
+    toast(
+      window.TN_AUTH && S.user
+        ? `${em} 초대를 만들었어요. 그 이메일로 로그인하면 초대가 보여요`
+        : `${em}에 초대를 보냈어요 (시제품: 실제 메일은 가지 않아요)`
+    );
+    return invite();
+  }
+  if (f.id === 'invmF') {
+    const m = t.members.find(x => x.id === f.dataset.mid),
+      em = $('#imE').value.trim().toLowerCase();
+    if (!m) return closeM();
+    if (t.members.some(x => x !== m && x.email === em)) return toast('이미 초대한 이메일이에요');
+    m.email = em;
+    save();
+    render();
+    toast(`${m.name || em}님 초대를 만들었어요. 그 이메일로 로그인하면 초대가 보여요`);
+    return invite();
+  }
+  if (f.id === 'newF') {
+    const nf = S.nf;
+    if (!nf.dest) return toast('첫 여행지를 골라 주세요');
+    const s = nf.s,
+      en = nf.e;
+    const n = {
+      id: 't' + Date.now(),
+      title: $('#nT').value.trim(),
+      start: s,
+      end: en,
+      status: 'plan',
+      stops: [{ ...nf.dest, from: s, to: en }],
+      members: [own()],
+      access: 'restricted',
+      lrole: 'viewer',
+      fbook: {},
+      hbook: {},
+      cats: [],
+      ev: [],
+      exp: [],
+      pack: [
+        { x: '여권', d: false },
+        { x: '충전기', d: false }
+      ]
+    };
+    D.trips.unshift(n);
+    S.view = 'trip';
+    S.id = n.id;
+    setSec('');
+    S.nf = { t: '', dest: null, s: addD(TODAY, 30), e: addD(TODAY, 34) };
+    toast('대시보드를 만들었어요. 오른쪽 위 ‘공유’로 친구를 초대하세요');
+    return render();
+  }
+});
+addEventListener('resize', () => {
+  if (S.cp) placePop();
+});
+matchMedia('(max-width:820px)').addEventListener('change', m => {
+  S.mob = m.matches;
+  $('#app').classList.remove('mopen', 'closed');
+});
+const RT = document.documentElement;
+function applyTheme() {
+  const m = D.set?.theme || 'system';
+  if (m === 'system') RT.removeAttribute('data-mode');
+  else RT.setAttribute('data-mode', m);
+}
+applyTheme();
+document.addEventListener('dblclick', e => {
+  const sv = e.target.closest('#wsvg');
+  if (!sv || !WORLD) return;
+  e.preventDefault();
+  clearTimeout(WCT);
+  const p = wSvgPt(e);
+  wZoomAt(p.x, p.y, 2.2);
+});
+document.addEventListener('pointerdown', e => {
+  const sv = e.target.closest('#wsvg');
+  if (!sv || !sv.classList.contains('zoomed') || e.button > 0) return;
+  WP = {
+    x: e.clientX,
+    y: e.clientY,
+    v: (WV || WB()).slice(),
+    mv: false,
+    sc: WV[2] / sv.clientWidth
+  };
+});
+document.addEventListener('pointermove', e => {
+  if (!WP) return;
+  const dx = e.clientX - WP.x,
+    dy = e.clientY - WP.y;
+  if (!WP.mv && Math.hypot(dx, dy) > 6) {
+    WP.mv = true;
+    S.wpan = true;
+    $('#wsvg')?.classList.add('panning');
+  }
+  if (WP.mv) {
+    e.preventDefault();
+    wSet(wClamp([WP.v[0] - dx * WP.sc, WP.v[1] - dy * WP.sc, WP.v[2], WP.v[3]]));
+  }
+});
+document.addEventListener('pointerup', () => {
+  if (!WP) return;
+  $('#wsvg')?.classList.remove('panning');
+  if (WP.mv)
+    setTimeout(() => {
+      S.wpan = false;
+    }, 60);
+  WP = null;
+});
+let TD = null;
+document.addEventListener('pointerdown', e => {
+  const tb = e.target.closest('#tabs');
+  if (!tb || e.pointerType !== 'mouse' || e.button) return;
+  TD = { tb, x: e.clientX, sl: tb.scrollLeft, mv: false };
+});
+document.addEventListener('pointermove', e => {
+  if (!TD) return;
+  const dx = e.clientX - TD.x;
+  if (!TD.mv && Math.abs(dx) > 5) {
+    TD.mv = true;
+    TD.tb.classList.add('drag');
+  }
+  if (TD.mv) {
+    TD.tb.scrollLeft = TD.sl - dx;
+    e.preventDefault();
+  }
+});
+document.addEventListener('pointerup', () => {
+  if (!TD) return;
+  if (TD.mv) {
+    S.tabDrag = true;
+    setTimeout(() => {
+      S.tabDrag = false;
+    }, 60);
+  }
+  TD.tb.classList.remove('drag');
+  TD = null;
+});
+setInterval(() => {
+  const t = T();
+  if (
+    S.sim ||
+    S.view !== 'trip' ||
+    !t ||
+    t.status !== 'plan' ||
+    TODAY < t.start ||
+    TODAY > t.end ||
+    $('#ov').classList.contains('on') ||
+    S.cp ||
+    DG ||
+    document.activeElement !== document.body
+  )
+    return;
+  S.ks = 1;
+  render();
+}, 60000);
+document.addEventListener('pointermove', e => {
+  if (!DG) return;
+  if (DG.mode === 'rz') {
+    e.preventDefault();
+    return moveRz(e.clientY);
+  }
+  const dx = e.clientX - DG.x0,
+    dy = e.clientY - DG.y0;
+  if (!DG.on) {
+    if (Math.hypot(dx, dy) > 6) {
+      if (DG.touch) {
+        clearTimeout(DG.timer);
+        DG.el.classList.remove('lift-wait');
+        DG = null;
+        return;
+      }
+      startDrag();
+    } else return;
+  }
+  e.preventDefault();
+  moveDrag(e.clientX, e.clientY);
+});
+document.addEventListener('pointerup', () => {
+  if (DG?.mode === 'rz') return endRz(true);
+  endDrag(true);
+});
+document.addEventListener('pointercancel', () => {
+  if (DG?.mode === 'rz') return endRz(false);
+  endDrag(false);
+});
+document.addEventListener(
+  'touchmove',
+  e => {
+    if (DG && DG.on) e.preventDefault();
+  },
+  { passive: false }
+);
+document.addEventListener('contextmenu', e => {
+  if (e.target.closest('.ev')) e.preventDefault();
+});
+if (!D.v4) {
+  D.trips.forEach(t => {
+    if (t.fbook?.od || t.hbook) autoEv(t);
+  });
+  D.v4 = 1;
+}
+render();
+loadFX();
+if (moved) toast(`날짜가 지난 여행 ${moved}개를 여행 돌아보기로 옮겼어요`);

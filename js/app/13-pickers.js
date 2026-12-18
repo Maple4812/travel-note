@@ -1,7 +1,7 @@
 /* 여행 노트 — 선택 팝업
  * 날짜·시간·공항·여행지 고르기
  *
- * 화면 코드는 js/app/ 안의 파일 13개로 나뉘어 있고, index.html에서 번호 순서대로 불러와요.
+ * 화면 코드는 js/app/ 안의 파일 16개로 나뉘어 있고, index.html에서 번호 순서대로 불러와요.
  * 파일끼리는 같은 전역 이름(const·function)을 함께 써요. 페이지를 열 때 바로 실행되는 코드는
  * 앞 번호 파일에 있는 것만 쓸 수 있어요.
  */
@@ -544,3 +544,125 @@ function choose(co, c) {
   toast(`${c}(${CO[co].n})로 정했어요`);
   render();
 }
+
+/* ---------- 클릭 처리 (선택 팝업) ----------
+ * 숫자는 확인 순서예요. 작은 번호부터 차례로 확인하고, 처리했으면 NEXT가 아닌 값을 돌려줘요. */
+onClick(4, function clickPickers(e, b, d, t) {
+  if (d.cal) return openCal(d.cal, b);
+  if (d.cpx !== undefined) return closePop();
+  if (d.cm) {
+    const [y, m] = S.cp.m.split('-').map(Number),
+      n = new Date(y, m - 1 + +d.cm, 1);
+    S.cp.m = `${n.getFullYear()}-${p2(n.getMonth() + 1)}`;
+    return drawCal();
+  }
+  if (d.cd !== undefined) {
+    const c = S.cp;
+    if (c.mode === 'range') {
+      if (c.step === 'a') {
+        c.a = d.cd;
+        c.b = null;
+        c.step = 'b';
+      } else if (d.cd < c.a) {
+        c.a = d.cd;
+      } else {
+        c.b = d.cd;
+        c.step = 'a';
+      }
+      return drawCal();
+    }
+    if (c.key.startsWith('hsw:')) {
+      const i = c.hswI;
+      t.hsw = t.hsw || {};
+      t.hsw[i] = [...new Set([...(t.hsw[i] || []), d.cd])].sort();
+      closePop();
+      autoEv(t);
+      toast(`${mdw(d.cd)}에 숙소를 옮겨요`);
+      S.ks = 1;
+      return render();
+    }
+    const [k, i, f] = c.key.split(':');
+    if (k === 'stop') {
+      const s = t.stops[i];
+      s[f] = d.cd;
+      if (s.to < s.from) {
+        if (f === 'from') s.to = s.from;
+        else s.from = s.to;
+      }
+      closePop();
+      toast('날짜를 바꿨어요');
+      return render();
+    }
+    const hid = k === 'exp' ? $('#eDt') : k === 'jr' ? $('#jD') : $('#eD');
+    hid.value = d.cd;
+    if (k === 'jr') S.jD = d.cd;
+    S.cpEl.querySelector('span').textContent = d.cd ? mdw(d.cd) : '여행 전 (사전 결제)';
+    if (k === 'exp') S.expD = d.cd;
+    closePop();
+    return;
+  }
+  if (d.tok !== undefined) {
+    const c = S.cp;
+    if (c && c.which === 'e' && !c.simple) {
+      const st = $('#eS').value,
+        v = c.v;
+      if (v !== '23:59' && tm(v) <= tm(st)) {
+        toast('끝 시간은 시작보다 뒤여야 해요');
+        return;
+      }
+    }
+    return closePop();
+  }
+  if (d.tadd !== undefined) {
+    const c = S.cp,
+      st = $('#eS').value;
+    tApply(d.tadd === 'mid' ? '23:59' : ft(Math.min(tm(st) + +d.tadd, 1439)), true);
+    return;
+  }
+  if (d.cpa !== undefined) {
+    const c = S.cp;
+    if (!c.b) return;
+    if (c.key === 'trip') {
+      setTrip(t, c.a, c.b);
+      toast(`여행 기간을 ${nights(t)}박 ${nights(t) + 1}일로 바꿨어요`);
+    } else {
+      S.nf.s = c.a;
+      S.nf.e = c.b;
+    }
+    closePop();
+    return render();
+  }
+  return NEXT;
+});
+
+onClick(42, function clickPickers2(e, b, d, t) {
+  if (d.apfind) return apFind(d.apfind);
+  if (d.apick) {
+    const o = fpOf(t);
+    o[S.apk] = d.apick;
+    t.fp = o;
+    if (t.fbook?.od || t.fbook?.rd) autoEv(t);
+    closeM();
+    S.ks = 1;
+    toast(`${APT[S.apk]}: ${apName(d.apick)}`);
+    return render();
+  }
+  return NEXT;
+});
+
+onClick(85, function clickPickers3(e, b, d, t) {
+  if (d.act === 'cancelpick') return clearPick();
+  if (d.pickfor !== undefined) return picker(d.pickfor);
+  if (d.pco !== undefined) {
+    S.pk.co = d.pco || null;
+    S.pk.q = '';
+    $('#pq').value = '';
+    return drawPick();
+  }
+  if (d.ct) {
+    S.pk.ct = d.ct;
+    return drawPick();
+  }
+  if (d.pc) return choose(d.pc, d.pcn);
+  return NEXT;
+});

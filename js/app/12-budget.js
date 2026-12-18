@@ -1,7 +1,7 @@
 /* 여행 노트 — 경비
  * 경비 화면과 정산, 일정↔경비 연결
  *
- * 화면 코드는 js/app/ 안의 파일 13개로 나뉘어 있고, index.html에서 번호 순서대로 불러와요.
+ * 화면 코드는 js/app/ 안의 파일 16개로 나뉘어 있고, index.html에서 번호 순서대로 불러와요.
  * 파일끼리는 같은 전역 이름(const·function)을 함께 써요. 페이지를 열 때 바로 실행되는 코드는
  * 앞 번호 파일에 있는 것만 쓸 수 있어요.
  */
@@ -111,3 +111,41 @@ function budget(t) {
     `</div><p class="note">외화 금액은 ${FXL ? `${FXL.date} 기준 환율` : '예시 환율'}로 원화 환산해요.</p></div></div>`
   );
 }
+
+/* ---------- 클릭 처리 (경비) ----------
+ * 숫자는 확인 순서예요. 작은 번호부터 차례로 확인하고, 처리했으면 NEXT가 아닌 값을 돌려줘요. */
+onClick(40, function clickBudget(e, b, d, t) {
+  if (d.bc) {
+    S.bc = d.bc;
+    return render();
+  }
+  return NEXT;
+});
+
+onClick(91, function clickBudget2(e, b, d, t) {
+  if (d.xdone) {
+    const x = t.exp.find(q => q.id === d.xdone);
+    x.done = !x.done;
+    save();
+    S.ks = 1;
+    return render();
+  }
+  return NEXT;
+});
+
+onClick(93, function clickBudget3(e, b, d, t) {
+  if (d.dx) {
+    if (!d.ok) {
+      const x = t.exp.find(y => y.id === d.dx);
+      return modal(
+        `<h3>이 경비 내역을 정말 삭제하시겠습니까?</h3>${x ? `<p class="mut">${esc(x.x)} · ${money(x.a, x.cur)}</p>` : ''}<p class="mut">삭제하면 되돌릴 수 없어요.</p><div class="mf"><button class="btn" data-act="close">취소</button><button class="btn ac" style="background:var(--red);border-color:var(--red)" data-dx="${d.dx}" data-ok="1">삭제</button></div>`
+      );
+    }
+    t.exp = t.exp.filter(x => x.id !== d.dx);
+    closeM();
+    toast('경비 내역을 삭제했어요');
+    S.ks = 1;
+    return render();
+  }
+  return NEXT;
+});

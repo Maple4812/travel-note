@@ -1,7 +1,7 @@
 /* 여행 노트 — 일정표
  * 시간표 그리기, 일정 추가·수정, 끌어서 옮기기
  *
- * 화면 코드는 js/app/ 안의 파일 13개로 나뉘어 있고, index.html에서 번호 순서대로 불러와요.
+ * 화면 코드는 js/app/ 안의 파일 16개로 나뉘어 있고, index.html에서 번호 순서대로 불러와요.
  * 파일끼리는 같은 전역 이름(const·function)을 함께 써요. 페이지를 열 때 바로 실행되는 코드는
  * 앞 번호 파일에 있는 것만 쓸 수 있어요.
  */
@@ -517,3 +517,126 @@ function endRz(apply) {
     render();
   });
 }
+
+/* ---------- 클릭 처리 (일정표) ----------
+ * 숫자는 확인 순서예요. 작은 번호부터 차례로 확인하고, 처리했으면 NEXT가 아닌 값을 돌려줘요. */
+onClick(30, function clickSchedule(e, b, d, t) {
+  if (d.act === 'newev') {
+    const day = S.focus || span(t.start, t.end)[0];
+    const m = freeAt(t, day, 60);
+    return evForm({ d: day, s: ft(m), e: ft(m + 60), cat: 'see' }, true);
+  }
+  if (d.act === 'editev') {
+    const ev = S.ef;
+    return evForm(ev, false);
+  }
+  if (d.act === 'delev') {
+    const id = S.ef?.id;
+    t.ev = t.ev.filter(x => x.id !== id);
+    closeM();
+    toast('일정을 지웠어요');
+    return render();
+  }
+  if (d.act === 'addcat') {
+    const n = $('#ncN').value.trim();
+    if (!n) return toast('분류 이름을 적어 주세요');
+    const k = 'c' + uid();
+    t.cats = t.cats || [];
+    t.cats.push({ k, n, c: $('#ncC').value });
+    const cur = {
+      ...S.ef,
+      title: $('#eT').value,
+      d: $('#eD').value,
+      s: $('#eS').value,
+      e: $('#eE').value,
+      loc: $('#eL').value,
+      memo: $('#eM').value,
+      cat: k
+    };
+    return evForm(cur, !S.ef.id);
+  }
+  return NEXT;
+});
+
+onClick(49, function clickSchedule2(e, b, d, t) {
+  if (d.act === 'ovback') {
+    const q = S.pend;
+    if (!q) return closeM();
+    return evForm(q.id ? { ...q.o, id: q.id } : { ...q.o, cost: q.c || '', cur: q.cu }, !q.id);
+  }
+  if (d.act === 'ovok') {
+    const q = S.pend;
+    if (!q) return closeM();
+    return saveEv(t, q.o, q.c, q.cu, q.id);
+  }
+  return NEXT;
+});
+
+onClick(69, function clickSchedule3(e, b, d, t) {
+  if (d.hide) {
+    S.hide.has(d.hide) ? S.hide.delete(d.hide) : S.hide.add(d.hide);
+    return render();
+  }
+  if (d.sv) {
+    S.sv = d.sv;
+    S.tts = null;
+    return render();
+  }
+  if (d.vday !== undefined) {
+    if (!d.vday) return;
+    S.vday = d.vday;
+    S.focus = d.vday;
+    S.ks = 1;
+    S.tts = null;
+    return render();
+  }
+  return NEXT;
+});
+
+onClick(82, function clickSchedule4(e, b, d, t) {
+  if (d.evdur) {
+    const ev = t.ev.find(x => x.id === S.ef?.id);
+    if (!ev) return;
+    const ne = Math.max(tm(ev.s) + 15, Math.min(1440, tm(ev.e) + +d.evdur));
+    ev.e = ft(ne);
+    ev.auto = 0;
+    const ov = t.ev.some(
+      x => x.id !== ev.id && x.d === ev.d && tm(x.s) < tm(ev.e) && tm(x.e) > tm(ev.s)
+    );
+    S.ks = 1;
+    render();
+    evView(ev);
+    return toast(
+      ov
+        ? `끝 시간을 ${shw(ev.e)}로 바꿨어요 · 다른 일정과 겹쳐요`
+        : `끝 시간을 ${shw(ev.e)}로 바꿨어요`
+    );
+  }
+  if (d.ev) {
+    if (S.dragJust) return;
+    const ev = t.ev.find(x => x.id === d.ev);
+    if (ev) {
+      clearPick();
+      evView(ev);
+    }
+    return;
+  }
+  if (d.slot) {
+    const [day, i0] = d.slot.split('|'),
+      i = +i0;
+    if (!S.pick || S.pick.d !== day) {
+      clearPick();
+      S.pick = { d: day, i };
+      b.classList.add('pk');
+      const h = $('#hint');
+      h.classList.add('on');
+      h.innerHTML = `${mdw(day)} ${ft(i * 30)} 시작 · 끝나는 칸을 누르세요 (같은 칸을 다시 누르면 30분) <button class="btn sm" data-act="cancelpick">취소</button>`;
+      return;
+    }
+    const a = Math.min(S.pick.i, i),
+      z = Math.max(S.pick.i, i);
+    clearPick();
+    return evForm({ d: day, s: ft(a * 30), e: ft((z + 1) * 30), cat: 'see' }, true);
+  }
+  return NEXT;
+});

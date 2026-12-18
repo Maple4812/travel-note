@@ -1,0 +1,504 @@
+/* 여행 노트 — 추천 장소·식당·동선
+ * 추천 장소, 식당, 하루 동선 계산과 지도
+ *
+ * 화면 코드는 js/app/ 안의 파일 16개로 나뉘어 있고, index.html에서 번호 순서대로 불러와요.
+ * 파일끼리는 같은 전역 이름(const·function)을 함께 써요. 페이지를 열 때 바로 실행되는 코드는
+ * 앞 번호 파일에 있는 것만 쓸 수 있어요.
+ */
+const SPOT = {};
+SPOT_RAW.split('\n').forEach(l => {
+  const [c, r] = l.split('|');
+  if (!r) return;
+  SPOT[c.trim()] = r.split(';').map((x, i) => {
+    const [n, lo, cat, ds, hr] = x.split('~');
+    return { k: c.trim() + '#' + i, n, lo, cat, ds, hr: +hr };
+  });
+});
+const SPC = {
+  명소: '#f2522e',
+  '사찰·신사': '#c2410c',
+  '궁·유적': '#a16207',
+  박물관: '#7c3aed',
+  자연: '#15803d',
+  전망: '#0369a1',
+  '시장·거리': '#d23f84',
+  테마파크: '#e0962b',
+  해변: '#0891b2'
+};
+const gmq = q => `https://www.google.com/maps/search/?api=1&query=${enc(q)}`;
+const hrs = h => (h < 1 ? `${Math.round(h * 60)}분` : `${h}시간`);
+const SPK = {};
+SPOT_GEO.split('\n').forEach(l => {
+  const [c, r] = l.split('|');
+  (r || '').split(';').forEach((p, i) => {
+    const x = SPOT[c.trim()]?.[i];
+    if (x) {
+      x.ll = p.split(',').map(Number);
+    }
+  });
+});
+Object.values(SPOT)
+  .flat()
+  .forEach(x => (SPK[x.k] = x));
+Object.keys(EXG).forEach(
+  c =>
+    (EXG[c] = EXG[c].split(';').map(x => {
+      const [n, a, b] = x.split(',');
+      return { n, ll: [+a, +b] };
+    }))
+);
+const nz = s =>
+  String(s || '')
+    .toLowerCase()
+    .replace(/[\s·・\-_,.()'’]/g, '');
+function gMatch(v, cs) {
+  const a = nz(v);
+  if (a.length < 2) return null;
+  let best = null,
+    bs = 0;
+  for (const c of cs) {
+    const C = (SPOT[c] || []).concat(EXG[c] || []);
+    for (const x of C) {
+      if (!x.ll) continue;
+      const nm = [x.n];
+      if (x.lo) {
+        nm.push(x.lo);
+        const f = x.lo.split(' ')[0];
+        if (/[^\x00-\x7f]/.test(f)) nm.push(f);
+      }
+      for (const n of nm) {
+        const b = nz(n);
+        if (b.length < 2) continue;
+        let s = 0;
+        if (a === b) s = 4;
+        else if (a.includes(b)) s = 2 + b.length / 100;
+        else if (b.includes(a)) s = 2 + a.length / 100;
+        else {
+          let k = 0;
+          while (k < a.length && k < b.length && a[k] === b[k]) k++;
+          if (k >= 5) s = 1 + k / 100;
+        }
+        if (s > bs) {
+          bs = s;
+          best = { ...x, c };
+        }
+      }
+    }
+    if (best) return best;
+  }
+  return null;
+}
+function geoOf(t, e) {
+  if (e.sp && SPK[e.sp]?.ll) return { ...SPK[e.sp], c: e.sp.split('#')[0] };
+  const cs = [...new Set([stopOn(t, e.d).c, ...t.stops.map(s => s.c)])];
+  for (const v of [e.loc, e.title]) {
+    if (!v || isU(v)) continue;
+    const r = gMatch(v, cs);
+    if (r) return r;
+  }
+  return null;
+}
+const km = (a, b) => {
+  const R = 6371,
+    r = Math.PI / 180,
+    x =
+      Math.sin(((b[0] - a[0]) * r) / 2) ** 2 +
+      Math.cos(a[0] * r) * Math.cos(b[0] * r) * Math.sin(((b[1] - a[1]) * r) / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(x));
+};
+const FIXC = ['stay', 'food', 'fly', 'move'];
+const isFix = e => FIXC.includes(e.cat) || e.auto || /예약/.test((e.memo || '') + e.title);
+function routeInfo(t, d) {
+  const es = t.ev.filter(e => e.d === d).sort((a, b) => tm(a.s) - tm(b.s) || tm(a.e) - tm(b.e));
+  const rows = [],
+    segs = [[]];
+  let unkBetween = false;
+  es.forEach(e => {
+    if (e.cat === 'fly' || e.cat === 'move') {
+      rows.push({ e, mv: 1 });
+      if (segs[segs.length - 1].length) segs.push([]);
+      unkBetween = false;
+      return;
+    }
+    const g = geoOf(t, e);
+    rows.push({ e, g });
+    if (g) {
+      const sg = segs[segs.length - 1];
+      sg.push({ e, g, ub: unkBetween && sg.length > 0 });
+      unkBetween = false;
+    } else if (e.cat !== 'stay' && segs[segs.length - 1].length) unkBetween = true;
+  });
+  const legs = [];
+  segs.forEach(sg => {
+    for (let i = 1; i < sg.length; i++) {
+      const a = sg[i - 1],
+        b = sg[i];
+      legs.push({ a, b, ub: b.ub });
+    }
+  });
+  let sug = null;
+  segs.forEach(sg => {
+    if (sug || sg.length < 3) return;
+    const pos = sg.map((x, i) => (isFix(x.e) ? -1 : i)).filter(i => i >= 0);
+    if (pos.length < 2 || pos.length > 7) return;
+    const tot = o => {
+      let s = 0;
+      for (let i = 1; i < o.length; i++) s += km(o[i - 1].g.ll, o[i].g.ll);
+      return s;
+    };
+    const cur = tot(sg);
+    let best = cur,
+      bo = null;
+    const mv = pos.map(i => sg[i]);
+    const perm = (arr, l = []) => {
+      if (!arr.length) {
+        const o = sg.slice();
+        pos.forEach((p, j) => (o[p] = l[j]));
+        const v = tot(o);
+        if (v < best - 1e-6) {
+          best = v;
+          bo = o;
+        }
+        return;
+      }
+      arr.forEach((x, i) =>
+        perm(
+          arr.filter((_, j) => j !== i),
+          l.concat(x)
+        )
+      );
+    };
+    perm(mv);
+    if (bo && cur - best >= 1 && (cur - best) / cur >= 0.2) {
+      const slots = pos.map(p => sg[p].e).map(e => tm(e.s));
+      const plan = pos.map((p, j) => {
+        const e = bo[p].e,
+          du = tm(e.e) - tm(e.s);
+        return { id: e.id, s: slots[j], e: slots[j] + du };
+      });
+      const ids = new Set(plan.map(x => x.id));
+      const ok =
+        plan.every(
+          x =>
+            x.e <= 1439 &&
+            !t.ev.some(o => o.d === d && !ids.has(o.id) && tm(o.s) < x.e && tm(o.e) > x.s)
+        ) && plan.every((x, i) => plan.every((y, j) => i === j || y.s >= x.e || y.e <= x.s));
+      sug = {
+        cur,
+        best,
+        order: bo,
+        plan,
+        ok,
+        moved: pos.filter(p => bo[p] !== sg[p]).map(p => bo[p].e)
+      };
+    }
+  });
+  const pts = segs.flat();
+  return { rows, segs, legs, sug, pts, unk: rows.filter(r => !r.mv && !r.g && r.e.cat !== 'stay') };
+}
+function dayLink(t, d) {
+  const city = stopOn(t, d).c;
+  const L = [];
+  t.ev
+    .filter(e => e.d === d && e.cat !== 'fly' && e.cat !== 'move')
+    .sort((a, b) => tm(a.s) - tm(b.s))
+    .forEach(e => {
+      const g = geoOf(t, e);
+      const q = g ? `${g.lo || g.n} ${g.c}` : e.loc && !isU(e.loc) ? `${e.loc} ${city}` : '';
+      if (q && L[L.length - 1] !== q) L.push(q);
+    });
+  if (L.length < 2) return '';
+  const wp = L.slice(1, -1).slice(0, 8);
+  return `https://www.google.com/maps/dir/?api=1&origin=${enc(L[0])}&destination=${enc(L[L.length - 1])}${wp.length ? '&waypoints=' + enc(wp.join('|')) : ''}`;
+}
+function rtMap(R, t) {
+  const P = R.pts;
+  if (!P.length) return '';
+  const W = 460,
+    H = 230,
+    pd = 30;
+  const lat0 = P.reduce((a, x) => a + x.g.ll[0], 0) / P.length,
+    cs = Math.cos((lat0 * Math.PI) / 180);
+  const xy = P.map(x => [x.g.ll[1] * cs, -x.g.ll[0]]);
+  let x0 = Math.min(...xy.map(p => p[0])),
+    x1 = Math.max(...xy.map(p => p[0])),
+    y0 = Math.min(...xy.map(p => p[1])),
+    y1 = Math.max(...xy.map(p => p[1]));
+  const span0 = Math.max(x1 - x0, y1 - y0, 0.004);
+  const sc = Math.min(
+    (W - 2 * pd) / Math.max(x1 - x0, span0 * 0.3),
+    (H - 2 * pd) / Math.max(y1 - y0, span0 * 0.3)
+  );
+  const cx = (x0 + x1) / 2,
+    cy = (y0 + y1) / 2;
+  const pr = ll => [W / 2 + (ll[1] * cs - cx) * sc, H / 2 + (-ll[0] - cy) * sc];
+  let g = '';
+  if (R.sug) {
+    for (const sg of [R.sug.order]) {
+      for (let i = 1; i < sg.length; i++) {
+        const a = pr(sg[i - 1].g.ll),
+          b = pr(sg[i].g.ll);
+        g += `<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="#1aa36b" stroke-width="3" stroke-dasharray="2 6" stroke-linecap="round" opacity=".8"/>`;
+      }
+    }
+  }
+  R.legs.forEach(l => {
+    const a = pr(l.a.g.ll),
+      b = pr(l.b.g.ll),
+      dx = b[0] - a[0],
+      dy = b[1] - a[1],
+      L = Math.hypot(dx, dy);
+    g += `<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="var(--ac)" stroke-width="3" ${l.ub ? 'stroke-dasharray="6 5"' : ''} stroke-linecap="round"/>`;
+    if (L > 34) {
+      const mx = (a[0] + b[0]) / 2,
+        my = (a[1] + b[1]) / 2,
+        an = (Math.atan2(dy, dx) * 180) / Math.PI;
+      g += `<path d="M-5,-5 L4,0 L-5,5" fill="none" stroke="var(--ac)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" transform="translate(${mx},${my}) rotate(${an})"/>`;
+    }
+  });
+  const seen = {},
+    boxes = [];
+  P.forEach((x, i) => {
+    let [a, b] = pr(x.g.ll);
+    const k = Math.round(a / 8) + '_' + Math.round(b / 8);
+    seen[k] = (seen[k] || 0) + 1;
+    if (seen[k] > 1) {
+      a += 10 * (seen[k] - 1);
+      b -= 10 * (seen[k] - 1);
+    }
+    const c = catOf(t, x.e.cat).c,
+      lab = x.e.title.length > 9 ? x.e.title.slice(0, 9) + '…' : x.e.title,
+      right = a < W - 110,
+      lw = lab.length * 12.5 + 4,
+      bx = right ? [a + 14, a + 14 + lw] : [a - 14 - lw, a - 14],
+      hit =
+        boxes.some(q => bx[0] < q[1] && bx[1] > q[0] && Math.abs(q[2] - b) < 16) ||
+        P.some((y, j) => {
+          if (j === i) return false;
+          const [c2, d2] = pr(y.g.ll);
+          return c2 > bx[0] - 8 && c2 < bx[1] + 8 && Math.abs(d2 - b) < 12;
+        });
+    if (!hit) boxes.push([bx[0], bx[1], b]);
+    g += `<g><circle cx="${a}" cy="${b}" r="11" fill="${c}" stroke="var(--bg)" stroke-width="2.5"/><text x="${a}" y="${b + 4}" text-anchor="middle" font-size="11.5" font-weight="800" fill="#fff">${i + 1}</text>${hit ? '' : `<text x="${right ? a + 16 : a - 16}" y="${b + 4}" text-anchor="${right ? 'start' : 'end'}" font-size="12.5" font-weight="700" fill="var(--ink)" paint-order="stroke" stroke="var(--bg)" stroke-width="4">${esc(lab)}</text>`}</g>`;
+  });
+  const kpp = (1 / sc) * 111.32;
+  const nice = [0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50, 100].find(v => v / kpp >= 50) || 100;
+  const bw = nice / kpp;
+  return `<svg class="rtmap" viewBox="0 0 ${W} ${H}" role="img" aria-label="하루 동선 지도">${g}<g transform="translate(14,${H - 14})"><line x1="0" y1="0" x2="${bw}" y2="0" stroke="var(--mut)" stroke-width="2"/><line x1="0" y1="-4" x2="0" y2="0" stroke="var(--mut)" stroke-width="2"/><line x1="${bw}" y1="-4" x2="${bw}" y2="0" stroke="var(--mut)" stroke-width="2"/><text x="${bw + 6}" y="4" font-size="11" fill="var(--mut)">${nice < 1 ? nice * 1000 + 'm' : nice + 'km'}</text></g>${R.sug ? `<g transform="translate(${W - 150},${H - 14})" font-size="11" fill="var(--mut)"><line x1="0" y1="-4" x2="18" y2="-4" stroke="var(--ac)" stroke-width="3"/><text x="22" y="0">지금</text><line x1="58" y1="-4" x2="76" y2="-4" stroke="#1aa36b" stroke-width="3" stroke-dasharray="2 5" stroke-linecap="round"/><text x="80" y="0">추천 순서</text></g>` : ''}</svg>`;
+}
+function routeModal(t, d) {
+  S.rtd = d;
+  const days = span(t.start, t.end),
+    R = routeInfo(t, d),
+    city = stopOn(t, d).c,
+    lk = dayLink(t, d);
+  const legH = l =>
+    `<div class="rtl ${l.ub ? 'unk' : ''}">${l.ub ? '<span class="rts">사이에 위치를 모르는 일정이 있어요</span>' : ''}<a href="${esc(gdir(l.a.g.lo || l.a.g.n, l.b.g.lo || l.b.g.n, l.b.g.c))}" target="_blank" rel="noopener">${ic('pin', 13)}다음 장소까지 길찾기</a></div>`;
+  let n = 0;
+  const idx = new Map(R.pts.map((x, i) => [x.e.id, i + 1]));
+  let body = '';
+  R.rows.forEach(r => {
+    const e = r.e,
+      c = catOf(t, e.cat).c;
+    const lg = R.legs.find(l => l.b.e.id === e.id);
+    if (lg) body += legH(lg);
+    body += `<div class="rte ${r.g ? '' : 'no'}" style="--c:${c}"><span class="rtn">${r.g ? idx.get(e.id) : r.mv ? ic('arr', 13) : '?'}</span><span class="rtt"><b>${esc(e.title)}</b><small>${e.s}–${shw(e.e)}${r.g ? ' · ' + esc(r.g.n) : r.mv ? ' · 이동 일정이라 점검에서 건너뛰어요' : e.cat === 'stay' ? '' : ' · 위치를 알 수 없어요'}</small></span></div>`;
+  });
+  const sg = R.sug;
+  modal(`<h3>하루 동선</h3><div class="rtd">${days.map((x, i) => `<button class="${x === d ? 'on' : ''}" data-route="${x}"><b>${i + 1}일차</b><small>${md(x)}</small></button>`).join('')}</div>
+ <p class="mut" style="margin:6px 0 10px;font-size:14px">${mdw(d)} · ${esc(city)} · ${R.pts.length < 2 ? '위치를 아는 일정이 2개 이상이면 지도에 순서를 그려 드려요' : `장소 ${R.pts.length}곳을 일정 순서대로 이었어요`}</p>
+ ${R.pts.length ? rtMap(R, t) : ''}
+ ${sg ? `<div class="rtsug"><b>${ic('pin', 15)}이 순서로 다니면 왔다 갔다 하는 길이 줄어요</b><span>${sg.order.map((x, i) => esc(x.e.title)).join(' → ')}</span>${sg.ok ? `<button class="btn sm ac" data-act="rtapply">이 순서로 바꾸기</button><small class="mut">‘${sg.moved.map(e => esc(e.title)).join('’, ‘')}’의 시간만 서로 바꿔요. 식사·숙소·예약한 일정은 그대로 둬요.</small>` : `<small class="mut">일정 길이가 달라서 바꾸면 다른 일정과 겹쳐요. 일정표에서 직접 옮겨 보세요.</small>`}</div>` : ''}
+ <div class="rtlist">${body || '<p class="empty">이날은 일정이 없어요.</p>'}</div>
+ ${R.unk.length ? `<p class="note">위치를 모르는 일정은 점검에서 빠져요. 추천 장소에서 넣거나, 위치에 잘 알려진 장소 이름(예: 센소지, 신주쿠)을 적으면 함께 점검돼요.</p>` : ''}
+ <p class="note">${sg ? '추천 순서는 장소 사이 직선거리만 비교한 거예요. ' : ''}실제 이동 경로와 시간은 길찾기에서 확인하세요.</p>
+ <div class="mf">${lk ? `<a class="btn" href="${esc(lk)}" target="_blank" rel="noopener">${ic('pin', 16)}구글 지도에서 하루 동선 보기</a>` : ''}<span class="sp"></span><button class="btn" data-act="close">닫기</button></div>`);
+}
+function spDay(t, s) {
+  const ds = span(s.from, s.to);
+  let c = ds.length > 2 ? ds.slice(1, -1) : ds;
+  const n = d => t.ev.filter(e => e.d === d && e.cat === 'see').length;
+  return c.slice().sort((a, b) => n(a) - n(b) || a.localeCompare(b))[0];
+}
+function spotsSec(t) {
+  const st = t.stops;
+  if (!st.some(s => s.c === S.spCity)) S.spCity = (st.find(s => SPOT[s.c]) || st[0]).c;
+  const s = st.find(x => x.c === S.spCity),
+    L = SPOT[s.c] || [];
+  const cats = [...new Set(L.map(x => x.cat))];
+  if (S.spc && !cats.includes(S.spc)) S.spc = '';
+  const F = L.filter(x => !S.spc || x.cat === S.spc);
+  let h = `<div class="dh"><h2>추천 장소</h2></div><p class="mut">도시마다 많이 찾는 대표 관광지를 모아 두었어요. 평점과 리뷰, 영업시간은 구글 지도에서 확인하고, 마음에 들면 바로 일정에 넣어 보세요.</p>`;
+  if (st.length > 1)
+    h += `<div class="spcity">${st.map(x => `<button class="${x.c === s.c ? 'on' : ''}" data-spcity="${esc(x.c)}"><i class="dot" style="background:${ci(x).cl}"></i>${esc(x.c)}<small>${SPOT[x.c] ? SPOT[x.c].length + '곳' : '정리 전'}</small></button>`).join('')}</div>`;
+  if (!L.length)
+    return (
+      h +
+      `<div class="spnone">${ic('star', 28)}<b>${esc(s.c)}은(는) 아직 정리된 관광지가 없어요</b><p class="mut">구글 지도에서 인기 명소를 찾아보고, 일정표에서 직접 추가할 수 있어요.</p><div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center"><a class="btn ac" href="${gmq(s.c + ' 관광 명소')}" target="_blank" rel="noopener">${ic('pin', 16)}구글 지도에서 관광 명소 보기</a><button class="btn" data-act="newev">${ic('plus', 16)}직접 일정 추가</button></div></div>`
+    );
+  h += `<div class="spf"><button class="${S.spc ? '' : 'on'}" data-spc="">전체 <small>${L.length}</small></button>${cats.map(c => `<button class="${S.spc === c ? 'on' : ''}" data-spc="${esc(c)}" style="--c:${SPC[c] || 'var(--ac)'}"><i></i>${esc(c)} <small>${L.filter(x => x.cat === c).length}</small></button>`).join('')}</div>`;
+  h += `<div class="spg">${F.map((x, i) => {
+    const ev = t.ev.find(e => e.sp === x.k);
+    return `<div class="spc" style="--i:${i};--c:${SPC[x.cat] || 'var(--ac)'}"><div class="sph"><span class="spn">${String(L.indexOf(x) + 1).padStart(2, '0')}</span><span class="chip" style="background:color-mix(in srgb,var(--c) 14%,transparent);color:var(--c)">${esc(x.cat)}</span><span class="mut" style="font-size:13px;margin-left:auto">${ic('clk', 13)} 약 ${hrs(x.hr)}</span></div>
+  <h3>${esc(x.n)}</h3><small class="mut lo">${esc(x.lo)}</small><p>${esc(x.ds)}</p>
+  <div class="spb"><a class="btn sm" href="${gmq(x.lo + ' ' + s.c)}" target="_blank" rel="noopener">${ic('pin', 15)}지도·평점 보기</a>${ev ? `<button class="btn sm ok" data-spev="${ev.id}" title="일정에 있어요 · 눌러서 보기">${ic('chk', 15)}일정 ${md(ev.d)} ${ev.s}</button>` : `<button class="btn sm ac" data-spadd="${esc(x.k)}">${ic('plus', 15)}일정에 추가</button>`}</div></div>`;
+  }).join('')}</div>
+ <p class="note">관광지 목록은 여행 노트가 직접 정리한 것이고 평점은 담지 않았어요. 영업시간·휴무·공사 여부는 방문 전에 지도에서 꼭 확인하세요.</p>`;
+  return h;
+}
+const FTY = [
+  '전체',
+  '현지 음식',
+  '면 요리',
+  '해산물',
+  '고기·바비큐',
+  '길거리 음식',
+  '카페·디저트',
+  '술집'
+];
+function foodSec(t) {
+  const F = S.fo || (S.fo = { base: '', sort: 'rate', ty: '전체', pr: '', open: 0 });
+  const st = t.stops;
+  if (!st.some(s => s.c === F.base)) F.base = st[0].c;
+  const s = st.find(x => x.c === F.base);
+  const locs = [
+    ...new Set(
+      t.ev
+        .filter(
+          e =>
+            stopOn(t, e.d).c === s.c &&
+            e.loc &&
+            !isU(e.loc) &&
+            !['fly', 'move'].includes(e.cat) &&
+            !/공항|airport/i.test(e.loc)
+        )
+        .map(e => e.loc)
+    )
+  ].slice(0, 8);
+  if (F.near && !locs.includes(F.near)) F.near = '';
+  const kw = (F.ty === '전체' ? '맛집' : F.ty) + ' ' + (F.near ? F.near + ' ' : '') + s.c;
+  const jp = s.co === 'JP';
+  return `<div class="dh"><h2>식당</h2><button class="btn sm" data-act="foodev">${ic('plus', 16)}식사 일정 직접 추가</button></div>
+ <div class="fdb">${ic('fork', 18)}<span><b>식당 정보는 준비 중이에요.</b> 서버를 연결하면 구글 평점·리뷰 수·영업시간이 있는 실제 식당이 이 자리에 나와요. 지금은 아래 조건으로 구글 지도를 열어 볼 수 있어요.</span></div>
+ <div class="fdf"><div class="lb"><span>어느 근처에서 찾을까요?</span><div class="spcity" style="margin:0">${st.map(x => `<button class="${x.c === s.c ? 'on' : ''}" data-fo="base|${esc(x.c)}">${esc(x.c)}</button>`).join('')}</div>${locs.length ? `<div class="spf" style="margin:8px 0 0"><button class="${F.near ? '' : 'on'}" data-fo="near|">도시 전체</button>${locs.map(l => `<button class="${F.near === l ? 'on' : ''}" data-fo="near|${esc(l)}">${ic('pin', 12)}${esc(l)} 근처</button>`).join('')}</div>` : ''}</div>
+  <div class="fdr"><div class="lb"><span>정렬</span><div class="seg">${[
+    ['rate', '평점순'],
+    ['rev', '리뷰 많은 순'],
+    ['near', '가까운 순']
+  ]
+    .map(
+      ([k, l]) => `<button class="${F.sort === k ? 'on' : ''}" data-fo="sort|${k}">${l}</button>`
+    )
+    .join('')}</div></div>
+  <div class="lb"><span>가격대</span><div class="seg">${[
+    ['', '전체'],
+    ['1', '₩'],
+    ['2', '₩₩'],
+    ['3', '₩₩₩']
+  ]
+    .map(([k, l]) => `<button class="${F.pr === k ? 'on' : ''}" data-fo="pr|${k}">${l}</button>`)
+    .join('')}</div></div>
+  <label class="fdo"><input type="checkbox" data-fo="open|" ${F.open ? 'checked' : ''}>지금 영업 중인 곳만</label></div>
+  <div class="lb"><span>종류</span><div class="spf" style="margin:0">${FTY.map(x => `<button class="${F.ty === x ? 'on' : ''}" data-fo="ty|${esc(x)}">${esc(x)}</button>`).join('')}</div></div></div>
+ <div class="fdl"><div class="dh" style="margin:0 0 8px"><h3 style="margin:0;flex:1">${esc(F.near ? F.near + ' 근처' : s.c)} · ${esc(F.ty === '전체' ? '모든 종류' : F.ty)}</h3><span class="chip">서버 연결 후 표시</span></div>
+  <div class="fdg">${[0, 1, 2, 3, 4, 5].map(i => `<div class="fsk" style="--i:${i}"><i class="ph"></i><div><i class="ln" style="width:62%"></i><i class="ln" style="width:40%"></i><i class="ln s" style="width:78%"></i></div></div>`).join('')}</div></div>
+ <div class="fdx"><a class="btn ac" href="${gmq(kw)}" target="_blank" rel="noopener">${ic('pin', 16)}구글 지도에서 ‘${esc(kw)}’ 보기</a>${jp ? `<a class="btn" href="https://www.google.com/search?q=${enc('site:tabelog.com ' + s.c + ' ' + (F.ty === '전체' ? '' : F.ty))}" target="_blank" rel="noopener">${ic('srch', 16)}타베로그에서 찾기</a>` : ''}</div>
+ <p class="note">정렬·가격대·영업 중 필터는 서버 연결 뒤 실제 결과에 적용돼요. 구글 지도 링크에는 지역과 종류만 반영돼요.</p>`;
+}
+function spAdd(t, key) {
+  const [c] = key.split('#');
+  const x = (SPOT[c] || []).find(y => y.k === key),
+    s = t.stops.find(y => y.c === c);
+  if (!x || !s) return;
+  const d = spDay(t, s),
+    dur = Math.max(30, Math.min(600, Math.round(x.hr * 2) * 30)),
+    m = freeAt(t, d, dur);
+  evForm(
+    {
+      d,
+      s: ft(m),
+      e: ft(Math.min(1439, m + dur)),
+      cat: 'see',
+      title: x.n,
+      loc: x.n,
+      memo: x.ds,
+      sp: x.k
+    },
+    true
+  );
+}
+
+/* ---------- 클릭 처리 (추천 장소·식당·동선) ----------
+ * 숫자는 확인 순서예요. 작은 번호부터 차례로 확인하고, 처리했으면 NEXT가 아닌 값을 돌려줘요. */
+onClick(62, function clickSpots(e, b, d, t) {
+  if (d.act === 'rtapply') {
+    const R = routeInfo(t, S.rtd),
+      sg = R.sug;
+    if (!sg?.ok) return;
+    const snap = sg.plan.map(x => {
+      const e = t.ev.find(y => y.id === x.id);
+      return { id: x.id, s: e.s, e: e.e };
+    });
+    sg.plan.forEach(x => {
+      const e = t.ev.find(y => y.id === x.id);
+      e.s = ft(x.s);
+      e.e = ft(Math.min(x.e, 1439));
+      e.auto = 0;
+    });
+    save();
+    closeM();
+    S.ks = 1;
+    render();
+    toast('동선에 맞게 순서를 바꿨어요', '되돌리기', () => {
+      snap.forEach(x => {
+        const e = t.ev.find(y => y.id === x.id);
+        if (e) {
+          e.s = x.s;
+          e.e = x.e;
+        }
+      });
+      save();
+      S.ks = 1;
+      render();
+    });
+    return;
+  }
+  if (d.spadd) return spAdd(t, d.spadd);
+  if (d.spc !== undefined) {
+    S.spc = d.spc;
+    S.ks = 1;
+    return render();
+  }
+  if (d.spcity) {
+    S.spCity = d.spcity;
+    S.spc = '';
+    S.ks = 1;
+    return render();
+  }
+  if (d.spev) {
+    const ev = t.ev.find(x => x.id === d.spev);
+    return ev && evView(ev);
+  }
+  if (d.fo !== undefined) {
+    const [k, v] = d.fo.split('|');
+    const F = S.fo;
+    if (k === 'open') {
+      F.open = b.checked ? 1 : 0;
+    } else {
+      F[k] = v;
+      if (k === 'base') F.near = '';
+    }
+    S.ks = 1;
+    return render();
+  }
+  if (d.act === 'foodev') {
+    const day =
+      S.focus && S.focus >= t.start && S.focus <= t.end ? S.focus : span(t.start, t.end)[0];
+    const m = freeAt(t, day, 60);
+    return evForm(
+      { d: day, s: ft(Math.max(m, 720)), e: ft(Math.max(m, 720) + 60), cat: 'food' },
+      true
+    );
+  }
+  return NEXT;
+});

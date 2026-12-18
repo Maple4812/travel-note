@@ -1,7 +1,7 @@
 /* 여행 노트 — 여행 대시보드
  * 카드, 즐겨찾기·접기, 지금 패널, 경로 그림, 카드 배치 바꾸기
  *
- * 화면 코드는 js/app/ 안의 파일 13개로 나뉘어 있고, index.html에서 번호 순서대로 불러와요.
+ * 화면 코드는 js/app/ 안의 파일 16개로 나뉘어 있고, index.html에서 번호 순서대로 불러와요.
  * 파일끼리는 같은 전역 이름(const·function)을 함께 써요. 페이지를 열 때 바로 실행되는 코드는
  * 앞 번호 파일에 있는 것만 쓸 수 있어요.
  */
@@ -388,3 +388,91 @@ function xfers(t) {
   }
   return out;
 }
+
+/* ---------- 클릭 처리 (여행 대시보드) ----------
+ * 숫자는 확인 순서예요. 작은 번호부터 차례로 확인하고, 처리했으면 NEXT가 아닌 값을 돌려줘요. */
+onClick(18, function clickDashboard(e, b, d, t) {
+  if (d.act === 'simon') {
+    S.sim = { d: t.start, m: 630 };
+    S.ks = 0;
+    toast('여행 첫날 10:30이라고 가정하고 보여 드려요');
+    return render();
+  }
+  if (d.act === 'simoff') {
+    S.sim = null;
+    return render();
+  }
+  if (d.act === 'simstep') {
+    const days = span(t.start, t.end);
+    S.sim.m += 60;
+    if (S.sim.m >= 1440) {
+      const i = days.indexOf(S.sim.d);
+      if (days[i + 1]) {
+        S.sim.d = days[i + 1];
+        S.sim.m = 420;
+      } else S.sim.m = 1439;
+    }
+    S.ks = 1;
+    return render();
+  }
+  return NEXT;
+});
+
+onClick(35, function clickDashboard2(e, b, d, t) {
+  if (S.lay && b.closest('#cgrid .card')) return;
+  if (d.fav || d.fold) {
+    const key = d.fav ? 'cardFav' : 'cardFold',
+      k = d.fav || d.fold,
+      s = new Set(D.set[key] || []),
+      on = !s.has(k);
+    on ? s.add(k) : s.delete(k);
+    D.set[key] = [...s];
+    save();
+    S.ks = 1;
+    render();
+    const l = SECM[k] ? SECM[k][1] : '';
+    return toast(
+      d.fav
+        ? on
+          ? `‘${l}’을(를) 즐겨찾기에 올렸어요`
+          : `‘${l}’ 즐겨찾기를 해제했어요`
+        : on
+          ? `‘${l}’을(를) 접어 뒀어요. 맨 아래에서 다시 펼칠 수 있어요`
+          : `‘${l}’을(를) 다시 펼쳤어요`
+    );
+  }
+  return NEXT;
+});
+
+onClick(38, function clickDashboard3(e, b, d, t) {
+  if (d.calday) {
+    setSec('sched');
+    S.focus = d.calday;
+    S.vday = d.calday;
+    return render();
+  }
+  return NEXT;
+});
+
+onClick(57, function clickDashboard4(e, b, d, t) {
+  if (d.route) return routeModal(t, d.route);
+  return NEXT;
+});
+
+onClick(61, function clickDashboard5(e, b, d, t) {
+  if (d.lay) {
+    if (d.lay === 'on') {
+      S.lay = true;
+    } else if (d.lay === 'off') {
+      S.lay = false;
+      toast('배치를 저장했어요. 모든 여행 대시보드에 똑같이 적용돼요');
+    } else if (d.lay === 'reset') {
+      delete D.set.cardOrd;
+      save();
+      toast('기본 배치로 되돌렸어요');
+    }
+    S.ks = 1;
+    return render();
+  }
+  return NEXT;
+});

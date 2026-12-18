@@ -1,0 +1,519 @@
+/* 여행 노트 — 일정표
+ * 시간표 그리기, 일정 추가·수정, 끌어서 옮기기
+ *
+ * 화면 코드는 js/app/ 안의 파일 13개로 나뉘어 있고, index.html에서 번호 순서대로 불러와요.
+ * 파일끼리는 같은 전역 이름(const·function)을 함께 써요. 페이지를 열 때 바로 실행되는 코드는
+ * 앞 번호 파일에 있는 것만 쓸 수 있어요.
+ */
+const toastS = (m, o) =>
+  ['spots', 'food'].includes(S.sec)
+    ? toast(m, '일정표 보기', () => {
+        S.sec = 'sched';
+        S.vday = o.d;
+        S.focus = o.d;
+        render();
+      })
+    : toast(m);
+function saveEv(t, o, c, cu, id) {
+  if (id) {
+    Object.assign(
+      t.ev.find(x => x.id === id),
+      o,
+      { auto: 0 }
+    );
+    toast('일정을 고쳤어요');
+  } else {
+    t.ev.push({ id: uid(), ...o });
+    if (c > 0) {
+      t.exp.push({
+        id: uid(),
+        x: o.title,
+        a: c,
+        cur: cu,
+        payer: 'me',
+        split: okM(t).map(m => m.id),
+        cat: EV2EX[o.cat] || '기타',
+        d: o.d
+      });
+      toastS('일정과 경비를 함께 추가했어요', o);
+    } else toastS('일정을 추가했어요', o);
+  }
+  S.pend = null;
+  S.focus = o.d;
+  closeM();
+  render();
+}
+function ovAsk(t, o, ov, id) {
+  modal(
+    `<h3>겹치는 일정이 있어요</h3><p class="mut">${mdw(o.d)} ${o.s}–${shw(o.e)} ‘${esc(o.title)}’이(가) 아래 일정과 시간이 겹쳐요. 그래도 ${id ? '저장' : '추가'}할까요?</p><div style="display:grid;gap:6px;margin-top:12px">${ov
+      .map(x => {
+        const c = catOf(t, x.cat);
+        return `<div class="ovi" style="--c:${c.c}"><b>${esc(x.title)}</b><span>${x.s}–${shw(x.e)} · ${esc(c.n)}</span></div>`;
+      })
+      .join(
+        ''
+      )}</div><p class="note">겹친 일정은 일정표에서 나란히 나눠 표시돼요.</p><div class="mf"><button class="btn" data-act="ovback">시간 바꾸기</button><button class="btn ac" data-act="ovok">그래도 ${id ? '저장' : '추가'}</button></div>`
+  );
+}
+/* 시간표 */
+const RH = 22;
+function layout(es) {
+  es = es.slice().sort((a, b) => tm(a.s) - tm(b.s) || tm(b.e) - tm(a.e));
+  const out = [];
+  let cl = [],
+    end = -1;
+  const flush = () => {
+    const n = Math.max(1, ...cl.map(e => e.l + 1));
+    cl.forEach(e => (e.n = n));
+    out.push(...cl);
+    cl = [];
+  };
+  for (const e0 of es) {
+    const e = { ...e0 };
+    if (cl.length && tm(e.s) >= end) flush();
+    const used = [];
+    cl.forEach(x => {
+      if (tm(x.e) > tm(e.s)) used[x.l] = 1;
+    });
+    let l = 0;
+    while (used[l]) l++;
+    e.l = l;
+    cl.push(e);
+    end = Math.max(end, tm(e.e));
+  }
+  if (cl.length) flush();
+  return out;
+}
+const isU = x => /^https?:\/\//i.test(String(x || '').trim());
+const nowInfo = t => {
+  if (S.sim) return { d: S.sim.d, m: S.sim.m, sim: 1, tz: t ? tzOf(stopOn(t, S.sim.d)) : '' };
+  const n = new Date();
+  if (!t) return { d: TODAY, m: n.getHours() * 60 + n.getMinutes() };
+  const cl = TODAY < t.start ? t.start : TODAY > t.end ? t.end : TODAY;
+  let z = tzOf(stopOn(t, cl)),
+    p = zP(z);
+  if (p.d >= t.start && p.d <= t.end) {
+    const z2 = tzOf(stopOn(t, p.d));
+    if (z2 !== z) {
+      z = z2;
+      p = zP(z);
+    }
+  }
+  return { d: p.d, m: p.m, tz: z };
+};
+const until = m =>
+  m < 60 ? `${m}분` : `${Math.floor(m / 60)}시간${m % 60 ? ' ' + (m % 60) + '분' : ''}`;
+const gdir = (a, b, c) =>
+  `https://www.google.com/maps/dir/?api=1&origin=${enc(a + ' ' + c)}&destination=${enc(b + ' ' + c)}&travelmode=transit`;
+function gaps(t, es, city) {
+  const L = es.slice().sort((a, b) => tm(a.s) - tm(b.s));
+  let out = '';
+  for (let i = 0; i < L.length - 1; i++) {
+    const a = L[i],
+      b = L[i + 1],
+      g = tm(b.s) - tm(a.e);
+    if (g < 0 || g > 240) continue;
+    const al = (a.loc2 || a.loc || '').trim(),
+      bl = (b.loc || '').trim();
+    const diffLoc = al && bl && !isU(al) && !isU(bl) && al !== bl;
+    if (!diffLoc) continue;
+    const soft = b.cat === 'stay' && b.auto;
+    if (soft && g < 20) continue;
+    const topBar = (tm(a.e) / 30) * RH,
+      h = (g / 30) * RH;
+    if (g < 20)
+      out += `<a class="gapw" style="top:${topBar - 8}px" href="${esc(gdir(al, bl, city))}" target="_blank" rel="noopener" title="‘${esc(a.title)}’에서 ‘${esc(b.title)}’까지 이동 시간이 ${g ? g + '분뿐이에요' : '없어요'} · 눌러서 길찾기">!</a>`;
+    else
+      out += `<a class="gap ${g < 30 ? 'tight' : ''}" style="top:${topBar}px;height:${h}px" href="${esc(gdir(al, bl, city))}" target="_blank" rel="noopener" title="${esc(al)} → ${esc(bl)} 길찾기"><span>${ic('pin', 12)}길찾기 · ${g < 30 ? until(g) + '뿐' : '여유 ' + until(g)}</span></a>`;
+  }
+  return out;
+}
+function sched(t, days) {
+  const vis = t.ev.filter(e => !S.hide.has(e.cat));
+  const NI = nowInfo(t),
+    nm = NI.m;
+  const sv = S.sv || (innerWidth <= 600 ? 'day' : 'week');
+  if (!days.includes(S.vday))
+    S.vday = days.includes(S.focus) ? S.focus : days.includes(NI.d) ? NI.d : days[0];
+  const shown = sv === 'day' ? [S.vday] : days;
+  const legend = cats(t)
+    .map(c => {
+      const n = t.ev.filter(e => e.cat === c.k).length;
+      return `<button class="lg ${S.hide.has(c.k) ? 'off' : ''}" data-hide="${c.k}" title="눌러서 보이기/숨기기"><i style="background:${c.c}"></i>${esc(c.n)} <small>${n}</small></button>`;
+    })
+    .join('');
+  const head = shown
+    .map(d => {
+      const i = days.indexOf(d),
+        s = stopOn(t, d),
+        w = wx(s, d);
+      const R = routeInfo(t, d),
+        tzs = tzShort(s, d);
+      return `<div class="th ${S.focus === d ? 'focus' : ''}"><b>${i + 1}일차 · ${mdw(d)}</b>${esc(s.c)} · ${WXN[w.k]} ${deg(w.hi)}${tzs ? ` · <span title="${tzLab(s, d)}">${tzs}</span>` : ''}${d === NI.d ? ' · <span style="color:var(--ac);font-weight:700">오늘</span>' : ''}${R.pts.length > 1 ? `<button class="rtb" data-route="${d}" title="이날 동선을 지도로 보기">${ic('pin', 12)}동선</button>` : ''}</div>`;
+    })
+    .join('');
+  const axis = [...Array(24)]
+    .map((_, h) => (h ? `<span style="top:${h * 2 * RH}px">${p2(h)}:00</span>` : ''))
+    .join('');
+  const slots = d =>
+    [...Array(48)]
+      .map((_, i) => `<div class="slot ${i % 2 ? '' : 'hr'}" data-slot="${d}|${i}"></div>`)
+      .join('');
+  const cols = shown
+    .map(d => {
+      const de = vis.filter(e => e.d === d);
+      return `<div class="col ${S.focus === d ? 'focus' : ''}" data-col="${d}">${slots(d)}${layout(
+        de
+      )
+        .map(e => {
+          const c = catOf(t, e.cat);
+          const topBar = (tm(e.s) / 30) * RH,
+            hh = Math.max(((tm(e.e) - tm(e.s)) / 30) * RH, RH) - 2;
+          return `<button class="ev ${d === NI.d && tm(e.s) <= nm && nm < tm(e.e) ? 'cur' : ''}" data-ev="${e.id}" style="top:${topBar}px;height:${hh}px;left:calc(${(e.l / e.n) * 100}% + 2px);width:calc(${100 / e.n}% - 4px);--c:${c.c}"><i class="rz t" title="끌어서 시작 시간 바꾸기"></i><i class="rz b" title="끌어서 끝 시간 바꾸기"></i><b>${esc(e.title)}</b>${hh > 30 ? `<small>${e.s}–${shw(e.e)}${e.loc ? ' · ' + esc(e.loc) : ''}</small>` : ''}</button>`;
+        })
+        .join(
+          ''
+        )}${gaps(t, de, stopOn(t, d).c)}${d === NI.d ? `<div class="now" style="top:${(nm / 30) * RH}px"></div>` : ''}</div>`;
+    })
+    .join('');
+  const vi = days.indexOf(S.vday);
+  const dnav =
+    sv === 'day'
+      ? `<div class="dnav"><button class="ib" data-vday="${days[vi - 1] || ''}" ${vi < 1 ? 'disabled' : ''} aria-label="이전 날">${ic('back', 18)}</button><div class="dchips">${days.map((d, i) => `<button class="${d === S.vday ? 'on' : ''}" data-vday="${d}"><b>${i + 1}일차</b><small>${md(d)} ${WK[pd(d).getDay()]}${d === NI.d ? ' · 오늘' : ''}</small></button>`).join('')}</div><button class="ib" data-vday="${days[vi + 1] || ''}" ${vi >= days.length - 1 ? 'disabled' : ''} aria-label="다음 날">${ic('arr', 18)}</button></div>`
+      : '';
+  return `<div class="dh"><h2>일정표</h2><div class="seg"><button class="${sv === 'day' ? 'on' : ''}" data-sv="day">하루</button><button class="${sv === 'week' ? 'on' : ''}" data-sv="week">전체</button></div><button class="btn sm" data-route="${sv === 'day' ? S.vday : S.focus && days.includes(S.focus) ? S.focus : days[0]}">${ic('pin', 16)}동선 보기</button><button class="btn sm ac" data-act="newev">${ic('plus', 16)}일정 추가</button></div>
+ <div class="legend">${legend}</div>${dnav}
+ <div class="hint" id="hint">빈 칸을 눌러 시작 시간, 다른 빈 칸을 눌러 끝 시간을 고르면 일정이 만들어져요. 일정은 끌어서 옮기고, PC에서는 위아래 끝을 끌어 길이를 바꿀 수 있어요(휴대폰은 길게 눌러 옮기기). 장소가 다른 일정 사이에는 이동 시간과 길찾기가 표시돼요. 모든 시간은 그 도시의 현지 시간이에요.</div>
+ <div class="ttw ${sv === 'day' ? 'one' : ''}" id="ttw"><div class="ttg" style="--n:${shown.length}"><div class="tc0"></div>${head}<div class="axis">${axis}</div>${cols}</div></div>`;
+}
+function evForm(o, isNew) {
+  const t = T(),
+    days = span(t.start, t.end);
+  S.ef = o;
+  modal(`<h3>${isNew ? '새 일정' : '일정 수정'}</h3><form id="evF" style="display:grid;gap:12px;margin-top:12px">
+ <label>제목<input id="eT" value="${esc(o.title || '')}" placeholder="예: 츠키지 시장 아침" required></label>
+ <div class="form2" style="margin:0;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) minmax(0,1fr)"><div class="lb"><span>날짜</span><input type="hidden" id="eD" value="${o.d}">${dbtn('ev', mdw(o.d))}</div><div class="lb"><span>시작</span><input type="hidden" id="eS" value="${o.s}">${dbtn('tS', o.s, '', 'clk')}</div><div class="lb"><span>끝</span><input type="hidden" id="eE" value="${o.e}">${dbtn('tE', shw(o.e), '', 'clk')}</div></div>
+ <div><span style="font-size:13.5px;color:var(--mut);font-weight:600">분류 (같은 분류는 같은 색으로 묶여요)</span><div class="cats" style="margin-top:6px">${cats(
+   t
+ )
+   .map(
+     c =>
+       `<label style="--c:${c.c}"><input type="radio" name="cat" value="${c.k}" ${c.k === (o.cat || 'see') ? 'checked' : ''}><i></i>${esc(c.n)}</label>`
+   )
+   .join('')}</div>
+ <div class="newcat"><input id="ncN" placeholder="새 분류 이름" aria-label="새 분류 이름" style="flex:1"><input type="color" id="ncC" value="#16808f" aria-label="색"><button type="button" class="btn sm" data-act="addcat">분류 추가</button></div></div>
+ <label>위치<input id="eL" value="${esc(o.loc || '')}" placeholder="예: 신주쿠역 동쪽 출구"></label>
+ <label>메모<textarea id="eM" style="min-height:70px" placeholder="예약 번호, 준비할 것 등">${esc(o.memo || '')}</textarea></label>
+ ${isNew ? `<div class="form2" style="margin:0;grid-template-columns:minmax(0,1fr) 110px"><label>비용 (선택)<input id="eC" inputmode="decimal" placeholder="0" value="${o.cost || ''}"></label><label>통화<select id="eCur">${['KRW', ...curs(t)].map(c => `<option ${c === o.cur ? 'selected' : ''}>${c}</option>`).join('')}</select></label></div><p class="note" style="margin:0">비용을 적으면 경비 내역에도 함께 추가돼요.</p>` : ''}
+ <div class="mf">${isNew ? '' : `<button type="button" class="btn dg" data-act="delev">삭제</button><span class="sp"></span>`}<button type="button" class="btn" data-act="close">취소</button><button class="btn ac">${isNew ? '추가' : '저장'}</button></div></form>`);
+  setTimeout(() => $('#eT')?.focus(), 60);
+}
+function evView(e) {
+  const t = T(),
+    c = catOf(t, e.cat),
+    s = stopOn(t, e.d);
+  modal(`<div class="evd" style="--c:${c.c}"><span class="chip" style="background:color-mix(in srgb,${c.c} 18%,transparent);color:var(--ink)"><i class="dot" style="background:${c.c}"></i>${esc(c.n)}</span><h3 style="margin-top:8px">${esc(e.title)}</h3>
+ <div class="r">${ic('clk')}<span>${mdw(e.d)} · ${e.s} – ${shw(e.e)} <span class="mut">(${Math.round((tm(e.e) - tm(e.s)) / 6) / 10}시간)</span></span></div><div class="durq"><span class="mut" style="font-size:14px">길이</span><button class="btn sm" data-evdur="-30" ${tm(e.e) - tm(e.s) <= 30 ? 'disabled' : ''}>−30분</button><button class="btn sm" data-evdur="30" ${tm(e.e) >= 1439 ? 'disabled' : ''}>+30분</button><button class="btn sm" data-evdur="60" ${tm(e.e) >= 1439 ? 'disabled' : ''}>+1시간</button></div>
+ ${e.loc && !isU(e.loc) ? `<div class="r">${ic('pin')}<span>${esc(e.loc)}<br><a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(e.loc + ' ' + s.c)}" target="_blank" rel="noopener">지도에서 보기</a></span></div>` : ''}${e.link || isU(e.loc) ? `<div class="r">${ic('share')}<span><a href="${esc(e.link || e.loc)}" target="_blank" rel="noopener">예약 페이지 열기</a></span></div>` : ''}
+ ${e.memo ? `<div class="r">${ic('note')}<span style="white-space:pre-wrap">${esc(e.memo)}</span></div>` : ''}${(() => {
+   const nx = t.ev
+     .filter(x => x.d === e.d && x.id !== e.id && tm(x.s) >= tm(e.e))
+     .sort((a, b) => tm(a.s) - tm(b.s))[0];
+   if (!nx) return '';
+   const g = tm(nx.s) - tm(e.e);
+   return `<div class="r">${ic('arr')}<span>다음: <b>${esc(nx.title)}</b> <span class="mut">${nx.s} · ${g ? until(g) + ' 뒤' : '바로 이어서'}</span>${e.loc && nx.loc && !isU(e.loc) && !isU(nx.loc) && e.loc !== nx.loc ? `<br><a href="${esc(gdir(e.loc, nx.loc, s.c))}" target="_blank" rel="noopener">대중교통 길찾기</a>${g < 30 ? ' <span style="color:var(--red);font-weight:600">· 이동 시간이 빠듯해요</span>' : ''}` : ''}</span></div>`;
+ })()}${e.auto ? '<p class="note">항공권·숙소 선택으로 자동 추가된 일정이에요.</p>' : ''}</div>
+ <div class="mf"><button class="btn dg" data-act="delev">삭제</button><span class="sp"></span><button class="btn" data-act="close">닫기</button><button class="btn ac" data-act="editev">수정</button></div>`);
+  S.ef = e;
+}
+function freeAt(t, d, dur) {
+  for (let m = 600; m + dur <= 1320; m += 30) {
+    if (!t.ev.some(e => e.d === d && tm(e.s) < m + dur && tm(e.e) > m)) return m;
+  }
+  return 600;
+}
+function fdur(t, d0, a0, z1, z2, d) {
+  if (!d0 || !a0) return null;
+  const o1 = tzOff(z1, d),
+    o2 = tzOff(z2, d);
+  let m = tm(a0) - o2 - (tm(d0) - o1);
+  while (m <= 0) m += 1440;
+  if (m > 1440) return null;
+  return { m, n: Math.floor((tm(d0) - o1 + m + o2) / 1440) };
+}
+function autoEv(t) {
+  t.ev = t.ev.filter(e => !e.auto);
+  const b = t.fbook || {},
+    f = fpOf(t),
+    nm = `${b.air || ''} ${b.no || ''}`.trim();
+  const seg = (d, s0, e0, ti, loc, du, memo) => {
+    const e1 = e0 && tm(e0) > tm(s0) ? e0 : ft(Math.min(tm(s0) + (du || 120), 1439));
+    t.ev.push({
+      ...E(d, s0, e1, ti, 'fly', loc, memo),
+      auto: 1,
+      ...(memo ? { loc2: memo.split(' → ')[1].split(' (')[0] } : {})
+    });
+  };
+  const bk = (f.diff && f.back) || f.to;
+  if (b.od)
+    seg(
+      t.start,
+      b.od,
+      b.oa,
+      `${nm ? nm + ' · ' : ''}${f.from} → ${f.to}`,
+      apName(f.from),
+      null,
+      `${apName(f.from)} (${f.from}) 출발 → ${apName(f.to)} (${f.to}) 도착${b.oa ? ' ' + b.oa : ''}`
+    );
+  if (b.rd)
+    seg(
+      t.end,
+      b.rd,
+      b.ra,
+      `${nm ? nm + ' · ' : ''}${(f.diff && f.back) || f.to} → ${f.from}`,
+      apName(bk),
+      fdur(t, b.rd, b.ra, tzOf(t.stops[t.stops.length - 1]), 'Asia/Seoul', t.end)?.m,
+      `${apName(bk)} (${bk}) 출발 → ${apName(f.from)} (${f.from}) 도착${b.ra ? ' ' + b.ra : ''}`
+    );
+  t.stops.forEach((s, i) =>
+    hsegs(t, i).forEach(g => {
+      const h = t.hbook?.[g.key];
+      if (!h?.name) return;
+      const c1 = h.ci || '15:00',
+        c2 = h.co || '11:00';
+      const loc = (!isU(h.addr) && h.addr) || h.name,
+        link = h.link || (isU(h.addr) ? h.addr : '');
+      t.ev.push({
+        ...E(g.from, c1, ft(Math.min(tm(c1) + 60, 1440)), `체크인 · ${h.name}`, 'stay', loc),
+        link,
+        auto: 1
+      });
+      if (g.to > g.from)
+        t.ev.push({
+          ...E(g.to, c2, ft(Math.min(tm(c2) + 60, 1440)), `체크아웃 · ${h.name}`, 'stay', loc),
+          link,
+          auto: 1
+        });
+    })
+  );
+}
+function clearPick() {
+  document.querySelectorAll('.slot.pk').forEach(x => x.classList.remove('pk'));
+  S.pick = null;
+  const h = $('#hint');
+  if (h) {
+    h.classList.remove('on');
+    h.textContent =
+      '빈 칸을 눌러 시작 시간, 다른 빈 칸을 눌러 끝 시간을 고르면 일정이 만들어져요. 일정은 끌어서 옮기고, PC에서는 위아래 끝을 끌어 길이를 바꿀 수 있어요(휴대폰은 길게 눌러 옮기기). 색 분류를 누르면 그 분류만 숨기거나 보여요.';
+  }
+}
+function markRange(d, a, b) {
+  document.querySelectorAll('.slot.pk').forEach(x => x.classList.remove('pk'));
+  for (let i = Math.min(a, b); i <= Math.max(a, b); i++)
+    document.querySelector(`[data-slot="${d}|${i}"]`)?.classList.add('pk');
+}
+/* 일정 끌어서 옮기기 */
+let DG = null;
+document.addEventListener('pointerdown', e => {
+  const el = e.target.closest('.ev[data-ev]');
+  if (!el || e.button > 0 || DG) return;
+  const t = T(),
+    ev = t?.ev.find(x => x.id === el.dataset.ev);
+  if (!ev) return;
+  const r = el.getBoundingClientRect();
+  const rz = e.target.closest('.rz');
+  if (rz && e.pointerType === 'mouse') {
+    e.preventDefault();
+    DG = {
+      mode: 'rz',
+      edge: rz.classList.contains('t') ? 't' : 'b',
+      el,
+      ev,
+      col: el.closest('.col'),
+      s: tm(ev.s),
+      e: tm(ev.e),
+      on: true,
+      y0: e.clientY
+    };
+    DG.ns = DG.s;
+    DG.ne = DG.e;
+    el.classList.add('resizing');
+    document.body.classList.add('rz-ev');
+    return;
+  }
+  DG = {
+    el,
+    ev,
+    x0: e.clientX,
+    y0: e.clientY,
+    offY: e.clientY - r.top,
+    dur: tm(ev.e) - tm(ev.s),
+    on: false,
+    touch: e.pointerType !== 'mouse'
+  };
+  if (DG.touch) {
+    el.classList.add('lift-wait');
+    DG.timer = setTimeout(() => {
+      if (DG && !DG.on) {
+        startDrag();
+        moveDrag(DG.x0, DG.y0);
+      }
+    }, 380);
+  }
+});
+function startDrag() {
+  DG.on = true;
+  clearPick();
+  DG.el.classList.add('dragging');
+  const g = DG.el.cloneNode(true);
+  g.classList.remove('dragging');
+  g.classList.add('ghost');
+  g.removeAttribute('data-ev');
+  DG.g = g;
+  document.body.classList.add('dragging-ev');
+  try {
+    navigator.vibrate?.(12);
+  } catch (x) {}
+}
+function moveDrag(x, y) {
+  const cols = [...document.querySelectorAll('.col[data-col]')];
+  if (!cols.length) return;
+  let col = cols.find(c => {
+    const r = c.getBoundingClientRect();
+    return x >= r.left && x < r.right;
+  });
+  if (!col) col = x < cols[0].getBoundingClientRect().left ? cols[0] : cols.at(-1);
+  const r = col.getBoundingClientRect();
+  let m = Math.round((((y - DG.offY - r.top) / RH) * 30) / 15) * 15;
+  m = Math.max(0, Math.min(1440 - DG.dur, m));
+  DG.d = col.dataset.col;
+  DG.m = m;
+  const g = DG.g;
+  if (g.parentNode !== col) col.appendChild(g);
+  g.style.top = (m / 30) * RH + 'px';
+  g.style.left = '2px';
+  g.style.width = 'calc(100% - 4px)';
+  g.innerHTML = `<b>${esc(DG.ev.title)}</b><small>${mdw(DG.d)} · ${ft(m)}–${shw(ft(m + DG.dur))}</small>`;
+  const w = $('#ttw');
+  if (w) {
+    const wr = w.getBoundingClientRect();
+    if (y < wr.top + 44) w.scrollTop -= 14;
+    else if (y > wr.bottom - 44) w.scrollTop += 14;
+    if (x < wr.left + 70) w.scrollLeft -= 14;
+    else if (x > wr.right - 40) w.scrollLeft += 14;
+  }
+}
+function endDrag(apply) {
+  if (!DG) return;
+  const d = DG;
+  DG = null;
+  clearTimeout(d.timer);
+  d.el.classList.remove('lift-wait', 'dragging');
+  document.body.classList.remove('dragging-ev');
+  d.g?.remove();
+  if (!d.on || !apply) return;
+  S.dragJust = true;
+  setTimeout(() => {
+    S.dragJust = false;
+  }, 350);
+  const t = T(),
+    ev = d.ev,
+    ns = ft(d.m),
+    ne = ft(Math.min(d.m + d.dur, 1440));
+  if (d.d === ev.d && ns === ev.s) return;
+  const o = {
+    title: ev.title,
+    d: d.d,
+    s: ns,
+    e: ne,
+    cat: ev.cat,
+    loc: ev.loc || '',
+    memo: ev.memo || ''
+  };
+  const ov = t.ev.filter(
+    x => x.id !== ev.id && x.d === o.d && tm(x.s) < tm(o.e) && tm(x.e) > tm(o.s)
+  );
+  if (ov.length) {
+    S.pend = { o, c: 0, cu: 'KRW', id: ev.id };
+    return ovAsk(t, o, ov, ev.id);
+  }
+  const old = { d: ev.d, s: ev.s, e: ev.e, auto: ev.auto };
+  Object.assign(ev, { d: o.d, s: o.s, e: o.e, auto: 0 });
+  S.focus = o.d;
+  S.ks = 1;
+  render();
+  toast(`${mdw(o.d)} ${o.s}로 옮겼어요`, '되돌리기', () => {
+    Object.assign(ev, old);
+    S.ks = 1;
+    render();
+  });
+}
+function moveRz(y) {
+  const r = DG.col.getBoundingClientRect();
+  const m = Math.round((((y - r.top) / RH) * 30) / 15) * 15;
+  if (DG.edge === 'b') {
+    DG.ne = Math.max(DG.s + 15, Math.min(1440, m));
+    DG.ns = DG.s;
+  } else {
+    DG.ns = Math.min(DG.e - 15, Math.max(0, m));
+    DG.ne = DG.e;
+  }
+  const el = DG.el;
+  el.style.top = (DG.ns / 30) * RH + 'px';
+  el.style.height = Math.max(((DG.ne - DG.ns) / 30) * RH, RH) - 2 + 'px';
+  let sm = el.querySelector('small');
+  if (!sm) {
+    sm = document.createElement('small');
+    el.append(sm);
+  }
+  sm.textContent = `${ft(DG.ns)}–${shw(ft(DG.ne))} · ${Math.round((DG.ne - DG.ns) / 6) / 10}시간`;
+  const w = $('#ttw');
+  if (w) {
+    const wr = w.getBoundingClientRect();
+    if (y < wr.top + 44) w.scrollTop -= 14;
+    else if (y > wr.bottom - 44) w.scrollTop += 14;
+  }
+}
+function endRz(apply) {
+  const d = DG;
+  DG = null;
+  d.el.classList.remove('resizing');
+  document.body.classList.remove('rz-ev');
+  S.dragJust = true;
+  setTimeout(() => {
+    S.dragJust = false;
+  }, 350);
+  if (!apply || (d.ns === d.s && d.ne === d.e)) {
+    S.ks = 1;
+    return render();
+  }
+  const t = T(),
+    ev = d.ev,
+    o = {
+      title: ev.title,
+      d: ev.d,
+      s: ft(d.ns),
+      e: ft(d.ne),
+      cat: ev.cat,
+      loc: ev.loc || '',
+      memo: ev.memo || ''
+    };
+  const ov = t.ev.filter(
+    x => x.id !== ev.id && x.d === o.d && tm(x.s) < tm(o.e) && tm(x.e) > tm(o.s)
+  );
+  if (ov.length) {
+    S.pend = { o, c: 0, cu: 'KRW', id: ev.id };
+    S.ks = 1;
+    render();
+    return ovAsk(t, o, ov, ev.id);
+  }
+  const old = { s: ev.s, e: ev.e, auto: ev.auto };
+  Object.assign(ev, { s: o.s, e: o.e, auto: 0 });
+  S.ks = 1;
+  render();
+  toast(`${o.s}–${shw(o.e)}로 바꿨어요`, '되돌리기', () => {
+    Object.assign(ev, old);
+    S.ks = 1;
+    render();
+  });
+}

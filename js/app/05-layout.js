@@ -1,0 +1,302 @@
+/* 여행 노트 — 화면 틀
+ * 사이드바, 위쪽 막대, 로그인 화면, 섹션 탭, render(), 뒤로가기
+ *
+ * 화면 코드는 js/app/ 안의 파일 13개로 나뉘어 있고, index.html에서 번호 순서대로 불러와요.
+ * 파일끼리는 같은 전역 이름(const·function)을 함께 써요. 페이지를 열 때 바로 실행되는 코드는
+ * 앞 번호 파일에 있는 것만 쓸 수 있어요.
+ */
+function side() {
+  $('#nav').innerHTML = [
+    ['new', '새 여행 계획하기', 'plus'],
+    ['past', '여행 돌아보기', 'hist'],
+    ['settings', '설정', 'gear']
+  ]
+    .map(
+      ([k, l, i], n) =>
+        `<button class="nb ${n === 0 ? 'pri' : ''} ${S.view === k ? 'on' : ''}" data-go="${k}">${ic(i)}${l}</button>`
+    )
+    .join('');
+  const pl = D.trips
+    .filter(t => t.status === 'plan')
+    .sort((a, b) => a.start.localeCompare(b.start));
+  $('#tlist').innerHTML = pl.length
+    ? pl
+        .map(
+          t =>
+            `<button class="nb ${S.view === 'trip' && S.id === t.id ? 'on' : ''}" data-go="trip:${esc(t.id)}"><i class="dot" style="background:${ci(t.stops[0]).cl}"></i><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(t.title)}</span><small>${md(t.start)}</small></button>`
+        )
+        .join('')
+    : '<p class="empty" style="padding:0 10px">아직 계획 중인 여행이 없어요.</p>';
+  const A = window.TN_AUTH;
+  if (A && !S.user) {
+    $('#me').innerHTML =
+      `<button class="btn ac lgb" data-act="login">${ic('user', 16)}${A.ready ? '로그인' : '확인 중…'}</button>`;
+    return;
+  }
+  $('#me').innerHTML =
+    `<span class="av" style="background:${COL[0]}">${S.user?.avatar ? `<img src="${esc(S.user.avatar)}" alt="" referrerpolicy="no-referrer">` : ''}${esc(D.me.name.slice(0, 1))}</span><span style="flex:1;line-height:1.3">${esc(D.me.name)}<br><small class="mut">${esc(D.me.email)}</small></span><button class="ib" data-go="settings" aria-label="설정">${ic('gear')}</button>`;
+}
+function topBar() {
+  const t = T();
+  let c = '',
+    a = '';
+  if (S.view === 'trip' && t) {
+    const sl = secList(t).find(s => s[0] === S.sec);
+    c = `${t.status === 'done' ? '여행 돌아보기' : '계획 중'} / <b>${esc(t.title)}</b>${sl ? ' / ' + sl[1] : ''}`;
+    a =
+      t.status === 'done'
+        ? `<button class="btn sm" data-act="shareM">${ic('share', 16)}내 여행 공유</button>`
+        : `<button class="btn sm ac" data-act="invite">${ic('user', 16)}공유</button>`;
+  } else
+    c = `<b>${{ new: '새 여행 계획하기', past: '여행 돌아보기', settings: '설정' }[S.view]}</b>`;
+  $('#crumb').innerHTML = c;
+  $('#tact').innerHTML = a;
+}
+// ---------- 로그인 필수 모드: 첫 화면 (GitHub 버전에서만) ----------
+function gate() {
+  let g = document.getElementById('gate');
+  const A = window.TN_AUTH;
+  const need = LOGIN && (!S.user || S.boot);
+  if (!need) {
+    if (g) g.remove();
+    return;
+  }
+  if (!g) {
+    g = document.createElement('div');
+    g.id = 'gate';
+    document.body.appendChild(g);
+  }
+  const P = (A && A.providers) || (window.TN_CONFIG && TN_CONFIG.providers) || ['google'];
+  let body;
+  if (S.user) body = `<div class="gspin"></div><p class="mut">여행을 불러오는 중이에요…</p>`;
+  else if (!A || !A.ready)
+    body = S.authFail
+      ? `<p>로그인 서비스를 불러오지 못했어요.</p><button class="btn" onclick="location.reload()">새로고침</button>`
+      : `<div class="gspin"></div><p class="mut">확인 중…</p>`;
+  else
+    body = `<p class="mut" style="margin:0 0 18px">친구와 함께 짜는 여행 계획 노트.<br>로그인하면 어느 기기에서든 내 여행을 이어서 볼 수 있어요.</p>
+  ${P.includes('kakao') ? `<button class="btn kko" data-act="auth-kakao"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 3C6.5 3 2 6.6 2 11c0 2.8 1.8 5.3 4.6 6.7l-1 3.7c-.1.4.3.7.6.5l4.3-2.9c.5.1 1 .1 1.5.1 5.5 0 10-3.6 10-8S17.5 3 12 3z"/></svg>카카오로 계속하기</button>` : ''}
+  ${P.includes('google') ? `<button class="btn ggl" data-act="auth-google"><svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>Google로 계속하기</button>` : ''}
+  <p class="note" style="margin-top:16px">로그인하면 이용 중 만든 여행 정보가 내 계정에 저장돼요. 여권 같은 여행 문서는 이 기기에만 남아요.</p>`;
+  g.innerHTML = `<div class="gcard"><div class="glogo">${ic('pl', 26)}</div><h1>여행 노트</h1>${body}</div>`;
+}
+if (LOGIN)
+  setTimeout(() => {
+    if (!window.TN_AUTH) {
+      S.authFail = 1;
+      gate();
+    }
+  }, 8000);
+window.TN_APP = {
+  data: () => D,
+  commit(fn, o) {
+    const b = o && o.ifChanged ? JSON.stringify(D.trips) : null;
+    fn(D, S);
+    if (b !== null && JSON.stringify(D.trips) === b) return false;
+    if (S.view === 'trip' && !D.trips.some(t => t.id === S.id)) Object.assign(S, home());
+    save();
+    S.ks = 1;
+    render();
+    return true;
+  },
+  busy: () => isBusy(),
+  loaded() {
+    if (!S.boot) return;
+    S.boot = false;
+    Object.assign(S, home());
+    S.sec = '';
+    render();
+    gate();
+  },
+  modal: h => modal(h),
+  close: () => closeM(),
+  toast: (m, a, f) => toast(m, a, f),
+  esc,
+  ic
+};
+window.TN_onAuth = u => {
+  const prev = S.user;
+  S.user = u || null;
+  if (u) {
+    D.me = { ...D.me, name: u.name || D.me.name, email: u.email || D.me.email };
+    try {
+      localStorage.setItem('tripnote-v4', JSON.stringify(D));
+    } catch (e) {}
+    if ($('#ov').classList.contains('on') && $('#md .lgm')) closeM();
+    if (LOGIN && !prev) {
+      S.boot = true;
+      setTimeout(() => TN_APP.loaded(), 10000);
+    }
+  }
+  S.ks = 1;
+  render();
+  gate();
+};
+const TSH = {
+  dates: '날짜',
+  places: '여행지',
+  weather: '날씨',
+  fx: '환율',
+  flight: '항공권',
+  hotel: '숙소',
+  spots: '추천 장소',
+  food: '식당',
+  sched: '일정표',
+  review: '기록',
+  budget: '경비',
+  pack: '준비물',
+  docs: '문서'
+};
+const TGRP = [
+  ['dates', 'places', 'weather', 'fx'],
+  ['flight', 'hotel'],
+  ['spots', 'food'],
+  ['sched', 'review'],
+  ['budget', 'pack', 'docs']
+];
+function tabBar(t, k) {
+  const have = new Map(secList(t).map(s => [s[0], s]));
+  return TGRP.map(g =>
+    g
+      .filter(x => have.has(x))
+      .map(x => {
+        const s = have.get(x);
+        return `<button class="${x === k ? 'on' : ''}" data-sec="${x}" title="${s[1]}">${ic(s[2], 15)}${TSH[x] || s[1]}</button>`;
+      })
+      .join('')
+  )
+    .filter(Boolean)
+    .join('<i class="tsep"></i>');
+}
+function setupTabs() {
+  const tb = $('#tabs'),
+    w = $('#tabw');
+  if (!tb || !w) return;
+  const on = tb.querySelector('.on');
+  if (on) tb.scrollLeft = on.offsetLeft - (tb.clientWidth - on.offsetWidth) / 2;
+  const upd = () => {
+    w.classList.toggle('cl', tb.scrollLeft > 2);
+    w.classList.toggle('cr', tb.scrollLeft < tb.scrollWidth - tb.clientWidth - 2);
+  };
+  upd();
+  tb.addEventListener('scroll', upd, { passive: true });
+  tb.addEventListener(
+    'wheel',
+    e => {
+      if (tb.scrollWidth <= tb.clientWidth) return;
+      if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+        tb.scrollLeft += e.deltaY;
+        e.preventDefault();
+      }
+    },
+    { passive: false }
+  );
+}
+function render() {
+  if (S.cp) closePop();
+  side();
+  topBar();
+  if (LOGIN) setTimeout(gate, 0);
+  const v = $('#view');
+  S.pick = null;
+  const ky = S.ks ? v.scrollTop : null;
+  v.classList.toggle('still', !!S.ks);
+  S.ks = 0;
+  v.innerHTML =
+    S.view === 'trip'
+      ? tripView()
+      : S.view === 'past'
+        ? pastView()
+        : S.view === 'new'
+          ? newView()
+          : setView();
+  const w = $('#ttw');
+  if (w) {
+    if (S.tts) {
+      w.scrollTop = S.tts[0];
+      w.scrollLeft = S.tts[1];
+    } else {
+      const f = S.focus;
+      const first = t0 =>
+        T()
+          .ev.filter(e => e.d === t0)
+          .sort((a, b) => tm(a.s) - tm(b.s))[0];
+      const NI = nowInfo(),
+        fe = f && first(f);
+      w.scrollTop =
+        f && f === NI.d
+          ? Math.max(0, (NI.m / 30) * RH - RH * 4)
+          : fe
+            ? Math.max(0, (tm(fe.s) / 30) * RH - RH * 2)
+            : 7 * 2 * RH;
+      const col = f && w.querySelector(`[data-col="${f}"]`);
+      w.scrollLeft = col ? Math.max(0, col.offsetLeft - w.querySelector('.axis').offsetWidth) : 0;
+      if (f) v.scrollTop = w.offsetTop - 80;
+    }
+    w.addEventListener('scroll', () => {
+      S.tts = [w.scrollTop, w.scrollLeft];
+    });
+  } else v.scrollTop = ky ?? 0;
+  drawRoute();
+  save();
+  navPush();
+  if (S.view === 'past') drawWorld();
+  if (S.view === 'trip' && S.sec === 'docs') {
+    const t = T();
+    if (t) drawDocs(t);
+  }
+  setupTabs();
+}
+/* 뒤로가기·앞으로가기: 화면(대시보드·섹션·여행·돌아보기·설정)이 바뀔 때마다 브라우저 기록에 남겨요 */
+const NAV = { k: null };
+const navSt = () => ({ tn: 1, v: S.view, id: S.id || '', sec: S.sec || '' });
+function navPush() {
+  if (S.boot) return;
+  const st = navSt(),
+    k = JSON.stringify(st);
+  if (k === NAV.k) return;
+  try {
+    if (
+      NAV.k === null ||
+      (history.state && history.state.tn && JSON.stringify(history.state) === k)
+    )
+      history.replaceState(st, '');
+    else history.pushState(st, '');
+  } catch (e) {}
+  NAV.k = k;
+}
+addEventListener('popstate', e => {
+  const st = e.state;
+  if (!st || !st.tn) return;
+  /* 창(모달)이나 날짜 선택이 열려 있으면 뒤로가기는 그것만 닫고 화면은 그대로 */
+  if (QS.on || S.cp || $('#ov').classList.contains('on')) {
+    qsClose();
+    if (S.cp) closePop();
+    if ($('#ov').classList.contains('on')) closeM();
+    try {
+      history.pushState(JSON.parse(NAV.k), '');
+    } catch (e) {}
+    return;
+  }
+  S.view = st.v;
+  S.id = st.id || S.id;
+  S.sec = st.sec || '';
+  S.tts = null;
+  S.focus = '';
+  if (S.sec === 'sched') {
+    const t = T(),
+      n = t && nowInfo(t);
+    if (t && n.d >= t.start && n.d <= t.end) {
+      S.focus = n.d;
+      S.vday = n.d;
+    }
+  }
+  if (S.view === 'trip' && !D.trips.some(t => t.id === S.id)) {
+    Object.assign(S, home());
+    S.sec = '';
+  }
+  NAV.k = JSON.stringify(navSt());
+  render();
+});
+const ro = new ResizeObserver(() => drawRoute());
+ro.observe($('#view'));

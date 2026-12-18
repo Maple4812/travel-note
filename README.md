@@ -23,22 +23,40 @@
 
 ```
 travel-note/
-├── index.html      # 화면 뼈대
+├── index.html      # 앱 화면 뼈대
+├── view.html       # 로그인 없이 보는 공개 보기 페이지
 ├── css/
-│   └── style.css   # 모든 스타일
+│   ├── style.css   # 앱 스타일
+│   └── view.css    # 공개 보기 페이지 스타일
 ├── js/
 │   ├── data.js     # 나라·도시·공항·시간대·추천 장소 같은 정적 데이터
-│   ├── app.js      # 화면 그리기와 모든 동작
 │   ├── config.js   # Supabase 주소와 Publishable key (비어 있으면 로그인 없이 동작)
-│   ├── auth.js     # 카카오·Google 로그인
-│   └── sync.js     # 서버 저장 (여행 · 일정 · 멤버 · 경비 · 준비물 · 기록 · 사진)
+│   ├── app/        # 앱 화면과 동작 (번호 순서대로 불러와요)
+│   │   ├── 01-util.js       # 공통 도구: 날짜·숫자·아이콘·토스트·모달
+│   │   ├── 02-places.js     # 나라·도시 정보, 통화·금액, 시간대
+│   │   ├── 03-state.js      # 저장된 여행(D)과 화면 상태(S), 일정 분류, 섹션 목록
+│   │   ├── 04-live.js       # 실제 환율(Frankfurter)·날씨(Open-Meteo), 환율 그래프
+│   │   ├── 05-layout.js     # 사이드바·위쪽 막대·로그인 화면·탭, render(), 뒤로가기
+│   │   ├── 06-dashboard.js  # 여행 대시보드 카드, 즐겨찾기·접기, 배치 바꾸기
+│   │   ├── 07-sections.js   # 항공권·숙소·추천 장소·식당·동선·준비물·여행 문서
+│   │   ├── 08-schedule.js   # 일정표, 일정 추가·수정, 끌어서 옮기기
+│   │   ├── 09-budget.js     # 경비와 정산
+│   │   ├── 10-pickers.js    # 날짜·시간·공항·여행지 선택 팝업
+│   │   ├── 11-views.js      # 여행 돌아보기·새 여행·설정·공유·공개 링크
+│   │   ├── 12-search.js     # 빠른 검색 (Ctrl/⌘+K)
+│   │   └── 13-main.js       # 클릭·키보드 이벤트 연결, 테마, 처음 화면 그리기
+│   ├── auth.js     # Google 로그인
+│   ├── sync.js     # 서버 저장 (여행 · 일정 · 멤버 · 경비 · 준비물 · 기록 · 사진)
+│   └── view.js     # 공개 보기 페이지
 └── supabase/
     ├── README.md   # 마이그레이션 규칙과 적용 기록
     ├── config.toml # Supabase CLI 설정 (나중에 CLI를 쓸 때)
     └── migrations/ # 데이터베이스 변경 기록 (날짜 순서로 적용)
 ```
 
-`data.js` → `config.js` → `app.js` → Supabase 라이브러리 → `auth.js` → `sync.js` 순서로 불러와요. 빌드 도구 없이 그대로 동작해요.
+`data.js` → `config.js` → `app/01`~`13` → Supabase 라이브러리 → `auth.js` → `sync.js` 순서로 불러와요. 빌드 도구 없이 그대로 동작해요.
+
+`js/app/` 파일들은 같은 전역 이름(`const`·`function`)을 함께 써요. 그래서 **페이지를 열 때 바로 실행되는 코드는 앞 번호 파일에 있는 것만 쓸 수 있어요.** 버튼을 누를 때처럼 나중에 실행되는 코드는 어느 파일의 것이든 쓸 수 있어요. 앱과 `auth.js`·`sync.js`는 `window.TN_APP`, `window.TN_onAuth` 같은 이름으로만 주고받아요.
 
 > `config.js`에는 **Publishable key**(`sb_publishable_…`)만 넣어요. 공개돼도 괜찮은 키예요. **Secret key는 절대 코드에 넣지 마세요.**
 

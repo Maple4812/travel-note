@@ -15,6 +15,8 @@
  * 멤버: 이름만 있는 동행(경비 나누기용)과, 초대를 수락하고 로그인해서 함께 쓰는 친구가 있어요.
  *   - 받은 초대는 로그인할 때 창으로 보여 주고(수락/거절), 공유 링크(?join=…)로도 들어올 수 있어요.
  *   - 뷰어로 공유받은 여행은 서버에 저장하지 않고, 불러올 때 서버 내용으로 되돌려요.
+ * 실시간: Supabase Realtime으로 여행 관련 표의 변경 알림을 받으면 바로 다시 불러와요.
+ *   (입력 중이거나 끄는 중이면 잠깐 미뤄요. 화면이 다시 그려지며 입력이 끊기지 않게)
  * 항공권·숙소 기록으로 자동으로 생기는 일정은 저장하지 않고, 각 기기에서 다시 만들어요.
  *
  * 앱(app.js)과 주고받는 것
@@ -36,7 +38,9 @@
   let running = false;     // 저장/불러오기 진행 중
   let again = false;       // 진행 중에 또 바뀌면 끝난 뒤 한 번 더
   let asked = false;       // 이번 로그인에서 '올릴까요?'를 이미 물었는지
+  let pendingAsk = new Set(); // 지금 '올릴까요?' 창에 떠 있는 여행 (고르기 전에는 올리지 않아요)
   let lastErr = null;
+  let stopped = false;     // 로그아웃 중: 저장·실시간을 멈춰요
   let pulled = false;      // 이번 로그인에서 서버 불러오기에 성공했는지
 
   const sb = () => window.TN_AUTH && window.TN_AUTH.client;
@@ -257,7 +261,10 @@
     const m = known(), k = m[uid], ke = m[uid + ':ev'], kc = m[uid + ':cat'], kmm = m[uid + ':mem'], kx = m[uid + ':exp'];
     await fetchPics(data, m);
     const serverIds = new Set(data.map(r => r.id));
+    if (stopped) return;
     app().commit(D => {
+      // 같은 기기에서 다른 계정으로 로그인했던 흔적은 화면에서 치워요 (그 계정의 서버 데이터는 그대로예요)
+      D.trips = D.trips.filter(t => !t.acct || t.acct === uid);
       const me = D.me || {};
       // 뷰어로 공유받은 여행: 이 기기에서 고친 건 무시하고 서버 내용으로 (저장 권한이 없어요)
       for (const r of data) {
@@ -294,7 +301,7 @@
         clearChildSids(t);   // 일정·멤버·경비도 새로 올려요
         return true;
       });
-    });
+    }, { ifChanged: true });
     saveMeta(m);
     PICS = {};
   }
@@ -682,9 +689,11 @@
       saveMeta(m);
       await pushChildren(t, m);
     }
-    // 2) 이 기기에서 지운 여행
+    // 2) 이 기기에서 지운 여행 (로그아웃 중이거나 계정이 바뀌었으면 절대 지우지 않아요)
+    if (stopped || !uid) return;
     const alive = new Set(mine.map(t => t.sid).filter(Boolean));
     for (const sid of Object.keys(k)) {
+      if (stopped || !uid) return;
       if (alive.has(sid)) continue;
       // 사진 파일부터 지워요 (표를 지워도 파일은 남기 때문이에요). 실패해도 여행 삭제는 계속해요.
       try {
@@ -707,13 +716,13 @@
 
   // ---------- 실행 순서 관리 ----------
   function schedule(ms) {
-    if (!uid) return;
+    if (!uid || stopped) return;
     clearTimeout(timer);
     timer = setTimeout(run, ms == null ? DELAY : ms);
   }
   let current = null;      // 지금 돌고 있는 저장/불러오기
   function run(withPull) {
-    if (!uid || !sb() || !app()) return Promise.resolve(false);
+    if (stopped || !uid || !sb() || !app()) return Promise.resolve(false);
     if (running) { again = true; return Promise.resolve(false); }
     current = runInner(withPull);
     return current;
@@ -744,7 +753,8 @@
     // 이미 저장 중이면 끝날 때까지 기다렸다가 불러와요 (불러오기를 건너뛰지 않도록)
     while (running && current) { try { await current; } catch (e) {} }
     const ok = await run(true);
-    if (ok) { await askUpload(); schedule(0); }
+    if (app().loaded) app().loaded();   // 첫 화면을 먼저 보여 주고
+    if (ok) { await askUpload(); schedule(0); }   // 그다음 '올릴까요?'를 물어요
     return ok;
   }
 
@@ -755,6 +765,7 @@
     if (asked && !force) return Promise.resolve();
     asked = true;   // 물어볼 게 없어도 '물어봄'으로 쳐야, 이후 새로 만든 여행이 자동으로 올라가요
     if (!cand.length) { if (force) app().toast('이 기기의 여행이 모두 계정에 저장돼 있어요'); return Promise.resolve(); }
+    pendingAsk = new Set(cand.map(t => t.id));
     const A = app(), esc = A.esc;
     return new Promise(resolve => {
       A.modal(`<h3>이 기기의 여행을 계정에 올릴까요?</h3>
@@ -769,12 +780,15 @@
             if (pick.has(t.id)) { t.acct = uid; delete t.localOnly; } else t.localOnly = true;
           });
         });
+        pendingAsk = new Set();
         A.close();
         if (pick.size) A.toast(`여행 ${pick.size}개를 계정에 올리고 있어요`);
         resolve();
       };
       document.getElementById('uplYes').onclick = () => done(new Set([...document.querySelectorAll('input[name=upl]:checked')].map(x => x.value)));
       document.getElementById('uplNo').onclick = () => done(new Set());
+      // 고르지 않고 창을 닫으면: 아무것도 올리지 않고 넘어가요 (다음 로그인 때 다시 물어요)
+      const watch = setInterval(() => { if (!document.getElementById('uplYes')) { clearInterval(watch); resolve(); } }, 400);
     });
   }
 
@@ -846,8 +860,37 @@
       <div class="mf"><button class="btn" data-act="close">나중에</button><span class="sp"></span><button class="btn ac" data-act="login">로그인하고 들어가기</button></div>`);
   }
 
+  // ---------- 실시간 반영 ----------
+  const RT_TABLES = ['trips', 'trip_stops', 'trip_members', 'events', 'event_categories', 'expenses', 'expense_splits', 'packing_items', 'journal_entries', 'trip_photos'];
+  let chan = null, rtTimer = null;
+  function startRealtime() {
+    if (chan || !sb() || !sb().channel) return;
+    chan = sb().channel('tripnote-' + uid);
+    RT_TABLES.forEach(tb => chan.on('postgres_changes', { event: '*', schema: 'public', table: tb }, onRemote));
+    chan.subscribe();
+  }
+  function stopRealtime() {
+    clearTimeout(rtTimer);
+    if (chan) { try { sb().removeChannel(chan); } catch (e) {} chan = null; }
+  }
+  function onRemote() {
+    clearTimeout(rtTimer);
+    rtTimer = setTimeout(() => {
+      if (!uid || stopped) return;
+      if (running || (app().busy && app().busy())) return onRemote();   // 저장 중·입력 중이면 조금 뒤에
+      run(true);
+    }, 500);
+  }
+
   window.TN_SYNC = {
     invites: [],
+    // 로그아웃 전에 불러요: 저장·실시간을 멈추고, 돌고 있던 저장이 끝날 때까지 기다려요
+    async stop() {
+      stopped = true;
+      clearTimeout(timer);
+      stopRealtime();
+      while (running && current) { try { await current; } catch (e) {} }
+    },
     askAgain() { if (!uid) return; askUpload(true).then(() => schedule(0)); },
     showInvites() { checkInvites(true); },
     joinUrl(t) { return t && t.ltok ? `${location.origin}${location.pathname}?join=${encodeURIComponent(t.ltok)}` : ''; }
@@ -857,7 +900,7 @@
   window.TN_onSave = function (D) {
     if (!uid) return;
     // 로그인한 상태에서 새로 만든 여행은 자동으로 내 계정 여행이 돼요
-    D.trips.forEach(t => { if (!t.acct && !t.localOnly && asked) t.acct = uid; });
+    D.trips.forEach(t => { if (!t.acct && !t.localOnly && asked && !pendingAsk.has(t.id)) t.acct = uid; });
     schedule();
   };
 
@@ -867,9 +910,12 @@
     uid = next;
     asked = false;
     pulled = false;
-    if (!uid) { status(null); askLoginForJoin(); return; }
+    if (!uid) { stopRealtime(); status(null); askLoginForJoin(); return; }
+    stopped = false;
     status('busy', '불러오는 중…');
-    full().then(doJoin).then(() => checkInvites(false));
+    full()
+      .finally(() => { if (app().loaded) app().loaded(); startRealtime(); })
+      .then(doJoin).then(() => checkInvites(false));
   }
 
   // auth.js보다 먼저 또는 나중에 불려도 동작하도록
@@ -884,10 +930,10 @@
   if (!hook()) { document.addEventListener('DOMContentLoaded', hook, { once: true }); }
 
   window.addEventListener('online', () => { if (uid) full(); });
-  // 함께 쓰는 친구가 고친 내용을 1분마다 불러와요 (화면을 보고 있을 때만)
+  // 실시간 알림을 놓쳤을 때를 대비해 2분마다 한 번 더 불러와요 (화면을 보고 있을 때만)
   setInterval(() => {
-    if (uid && !running && document.visibilityState === 'visible') full().then(() => checkInvites(false));
-  }, 60000);
+    if (uid && !stopped && !running && document.visibilityState === 'visible' && !(app().busy && app().busy())) full().then(() => checkInvites(false));
+  }, 120000);
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible' && uid && !running) full();
   });

@@ -30,7 +30,9 @@
  */
 (function () {
   const META_KEY = 'tripnote-sync-v1';          // 마지막으로 서버와 맞춘 상태
-  const DELAY = 900;                             // 고친 뒤 이만큼 기다렸다가 저장 (ms)
+  const DELAY = 150;                             // 일정 추가·드래그처럼 한 번에 끝나는 동작은 거의 바로 저장 (ms)
+  const TYPING_DELAY = 900;                      // 글자를 치는 중이면 모아서 저장 (ms)
+  const RT_DELAY = 100;                          // 실시간 알림이 몰려올 때 묶는 시간 (ms)
   const SAMPLE = new Set(['jp26', 'bk25', 'eu24']); // 처음 열면 들어 있는 예시 여행 (기본으로 올리지 않아요)
 
   let uid = null;          // 로그인한 사용자 id
@@ -255,12 +257,16 @@
   }
 
   // ---------- 서버에서 불러와 합치기 ----------
-  async function pull() {
-    const { data, error } = await sb().from('trips').select('*, trip_stops(*), events(*), event_categories(*), trip_members(*), expenses(*, expense_splits(*)), packing_items(*), journal_entries(*), trip_photos(*)').order('start_date');
+  // onlyIds: 실시간 알림으로 바뀐 여행만 다시 받을 때 그 여행들의 서버 id. 없으면 전부.
+  async function pull(onlyIds) {
+    let q = sb().from('trips').select('*, trip_stops(*), events(*), event_categories(*), trip_members(*), expenses(*, expense_splits(*)), packing_items(*), journal_entries(*), trip_photos(*)');
+    if (onlyIds) q = q.in('id', onlyIds);
+    const { data, error } = await q.order('start_date');
     if (error) throw error;
     const m = known(), k = m[uid], ke = m[uid + ':ev'], kc = m[uid + ':cat'], kmm = m[uid + ':mem'], kx = m[uid + ':exp'];
     await fetchPics(data, m);
     const serverIds = new Set(data.map(r => r.id));
+    const scope = onlyIds ? new Set(onlyIds) : null;   // 일부만 받았으면, 사라졌는지는 그 여행들만 판단해요
     if (stopped) return;
     app().commit(D => {
       // 같은 기기에서 다른 계정으로 로그인했던 흔적은 화면에서 치워요 (그 계정의 서버 데이터는 그대로예요)
@@ -294,6 +300,7 @@
       // 다른 기기에서 지운 여행: 이 기기에서 고친 게 없으면 지우고, 고친 게 있으면 새 여행으로 다시 올려요
       D.trips = D.trips.filter(t => {
         if (t.acct !== uid || !t.sid || serverIds.has(t.sid)) return true;
+        if (scope && !scope.has(t.sid)) return true;
         const untouched = k[t.sid] === hashOf(t);
         forgetTrip(m, t.sid);
         if (untouched) return false;
@@ -718,20 +725,21 @@
   function schedule(ms) {
     if (!uid || stopped) return;
     clearTimeout(timer);
-    timer = setTimeout(run, ms == null ? DELAY : ms);
+    const typing = document.activeElement && document.activeElement.matches && document.activeElement.matches('input:not([type=checkbox]):not([type=radio]),textarea,[contenteditable="true"]');
+    timer = setTimeout(run, ms == null ? (typing ? TYPING_DELAY : DELAY) : ms);
   }
   let current = null;      // 지금 돌고 있는 저장/불러오기
-  function run(withPull) {
+  function run(withPull, onlyIds) {
     if (stopped || !uid || !sb() || !app()) return Promise.resolve(false);
     if (running) { again = true; return Promise.resolve(false); }
-    current = runInner(withPull);
+    current = runInner(withPull, onlyIds);
     return current;
   }
-  async function runInner(withPull) {
+  async function runInner(withPull, onlyIds) {
     running = true; again = false;
     status('busy', '저장 중…');
     try {
-      if (withPull) { await pull(); pulled = true; }
+      if (withPull) { await pull(onlyIds); if (!onlyIds) pulled = true; }
       if (!pulled) throw new Error(lastErr || '아직 서버에서 여행을 불러오지 못했어요');
       await push();
       lastErr = null;
@@ -873,13 +881,28 @@
     clearTimeout(rtTimer);
     if (chan) { try { sb().removeChannel(chan); } catch (e) {} chan = null; }
   }
-  function onRemote() {
+  // 알림에서 어느 여행이 바뀌었는지 알아내요. 모르면(삭제 알림 등) null → 전부 다시 받아요.
+  let rtIds = new Set(), rtAll = false;
+  function tripOfChange(p) {
+    const row = (p && (p.new && Object.keys(p.new).length ? p.new : p.old)) || {};
+    if (p && p.table === 'trips') return row.id || null;
+    if (row.trip_id) return row.trip_id;
+    if (p && p.table === 'expense_splits' && row.expense_id) {
+      const t = app().data().trips.find(t => (t.exp || []).some(x => x.sid === row.expense_id));
+      return t ? t.sid : null;
+    }
+    return null;
+  }
+  function onRemote(p) {
+    if (p !== undefined) { const id = tripOfChange(p); if (id) rtIds.add(id); else rtAll = true; }
     clearTimeout(rtTimer);
     rtTimer = setTimeout(() => {
       if (!uid || stopped) return;
       if (running || (app().busy && app().busy())) return onRemote();   // 저장 중·입력 중이면 조금 뒤에
-      run(true);
-    }, 500);
+      const ids = rtAll || !rtIds.size ? null : [...rtIds];
+      rtIds = new Set(); rtAll = false;
+      run(true, ids);
+    }, RT_DELAY);
   }
 
   window.TN_SYNC = {

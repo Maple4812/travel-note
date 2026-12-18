@@ -2,8 +2,8 @@
  *
  * 하는 일
  *  1) config.js의 값으로 Supabase에 연결해요.
- *  2) 로그인 상태가 바뀔 때마다 app.js의 window.TN_onAuth(user)를 불러 화면을 다시 그려요.
- *  3) app.js는 window.TN_AUTH.signIn('kakao' | 'google'), signOut()을 불러요.
+ *  2) 로그인 상태가 바뀔 때마다 앱(js/app)의 window.TN_onAuth(user)를 불러 화면을 다시 그려요.
+ *  3) 앱은 window.TN_AUTH.signIn('kakao' | 'google'), signOut()을 불러요.
  *
  * 설정이 없거나 Supabase 라이브러리를 못 불러오면 조용히 꺼지고, 앱은 로그인 없이 동작해요.
  */

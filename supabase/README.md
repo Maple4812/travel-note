@@ -10,7 +10,7 @@
 | `migrations/20261217120740_photo_storage.sql` | 사진 저장소 `trip-photos` 버킷과 권한 규칙, 사진 순서 칸 | ✅ 2026-12-17 (커넥터, 기록됨) |
 | `migrations/20261218043925_sharing.sql` | 받은 초대·거절 함수, 초대 수락·링크 참여를 확인된 이메일 기준으로 (보안 수정) | ✅ 2026-12-18 (커넥터, 기록됨) |
 | `migrations/20261218050556_realtime.sql` | 여행 관련 표 10개를 Realtime 발행 목록에 추가 (실시간 반영) | ✅ 2026-12-18 (커넥터, 기록됨) |
-| `migrations/20261218070000_public_view.sql` | 로그인 없이 보는 공개 보기 링크 (public_token, set_public_link, public_trip, 공개 여행 사진 읽기) | ⏳ 적용 전 |
+| `migrations/20261218064052_public_view.sql` | 로그인 없이 보는 공개 보기 링크 (public_token, set_public_link, public_trip, 공개 여행 사진 읽기) | ✅ 2026-12-18 (커넥터, 기록됨) |
 
 ## 규칙
 

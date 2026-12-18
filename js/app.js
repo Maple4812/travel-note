@@ -73,9 +73,11 @@ const seed=()=>({me:{...ME},set:{unit:'C',lang:'ko',theme:'system',n1:true,n2:tr
  exp:[{id:uid(),x:'항공권 3인',a:3900000,cur:'KRW',payer:'m2',split:['me','m2','m4'],cat:'교통',d:'2024-08-10'},{id:uid(),x:'파리 아파트 4박',a:980,cur:'EUR',payer:'me',split:['me','m2','m4'],cat:'숙소',d:'2024-10-03',done:true},{id:uid(),x:'루브르 입장권',a:66,cur:'EUR',payer:'m4',split:['me','m2','m4'],cat:'관광',d:'2024-10-05'}],pack:[],rate:5,memo:'사그라다 파밀리아는 오후 입장을 강력 추천.',pics:[]}
 ]});
 let D;try{D=JSON.parse(localStorage.getItem('tripnote-v4'))}catch(e){}
-if(!D||!Array.isArray(D.trips))D=seed();
+const LOGIN=!!(window.TN_CONFIG&&TN_CONFIG.supabaseUrl&&TN_CONFIG.supabaseKey);   // 로그인 필수 모드 (GitHub 버전)
+if(!D||!Array.isArray(D.trips))D={...seed(),trips:[]};   // 처음에는 빈 상태로 시작해요
+const home=()=>{const up=D.trips.filter(t=>t.status==='plan').sort((a,b)=>a.start.localeCompare(b.start))[0];return up?{view:'trip',id:up.id}:D.trips.length?{view:'past',id:''}:{view:'new',id:''}};
 const save=()=>{try{localStorage.setItem('tripnote-v4',JSON.stringify(D))}catch(e){}if(typeof window.TN_onSave==='function')window.TN_onSave(D)};
-const S={view:'trip',id:'jp26',sec:'',sort:'price',mob:matchMedia('(max-width:820px)').matches,hide:new Set(),pick:null,tts:null,focus:'',bc:'KRW',nf:{t:'',dest:null,s:addD(TODAY,30),e:addD(TODAY,34)}};
+const S={...home(),boot:LOGIN,sec:'',sort:'price',mob:matchMedia('(max-width:820px)').matches,hide:new Set(),pick:null,tts:null,focus:'',bc:'KRW',nf:{t:'',dest:null,s:addD(TODAY,30),e:addD(TODAY,34)}};
 const T=()=>D.trips.find(t=>t.id===S.id);
 let moved=0;D.trips.forEach(t=>{if(t.status==='plan'&&t.end<TODAY&&!t.keep){t.status='done';t.rate=t.rate||0;t.pics=t.pics||[];moved++}});
 
@@ -130,8 +132,28 @@ document.addEventListener('pointermove',e=>{if(!LD)return;const c=LD.el;LD.y=e.c
  if(!LD.as){const tick=()=>{if(!LD)return;const v=LD.sc;if(LD.y<90)v.scrollTop-=10;else if(LD.y>innerHeight-70)v.scrollTop+=10;LD.as=requestAnimationFrame(tick)};LD.as=requestAnimationFrame(tick)}});
 const ldEnd=()=>{if(!LD)return;const c=LD.el;cancelAnimationFrame(LD.as);c.classList.remove('drag');c.style.transform='';document.body.classList.remove('ldrag');const keys=[...document.querySelectorAll('#cgrid .card')].map(x=>x.dataset.ck);LD=null;saveCardOrd(keys);S.ks=1;render()};
 document.addEventListener('pointerup',ldEnd);document.addEventListener('pointercancel',ldEnd);
-window.TN_APP={data:()=>D,commit(fn){fn(D,S);if(S.view==='trip'&&!D.trips.some(t=>t.id===S.id))S.view='new';save();S.ks=1;render()},modal:h=>modal(h),close:()=>closeM(),toast:(m,a,f)=>toast(m,a,f),esc,ic};
-window.TN_onAuth=u=>{S.user=u||null;if(u){D.me={...D.me,name:u.name||D.me.name,email:u.email||D.me.email};save();if($('#ov').classList.contains('on')&&$('#md .lgm'))closeM()}S.ks=1;render()};
+
+// ---------- 로그인 필수 모드: 첫 화면 (GitHub 버전에서만) ----------
+function gate(){let g=document.getElementById('gate');const A=window.TN_AUTH;
+ const need=LOGIN&&(!S.user||S.boot);
+ if(!need){if(g)g.remove();return}
+ if(!g){g=document.createElement('div');g.id='gate';document.body.appendChild(g)}
+ const P=(A&&A.providers)||(window.TN_CONFIG&&TN_CONFIG.providers)||['google'];
+ let body;
+ if(S.user)body=`<div class="gspin"></div><p class="mut">여행을 불러오는 중이에요…</p>`;
+ else if(!A||!A.ready)body=S.authFail?`<p>로그인 서비스를 불러오지 못했어요.</p><button class="btn" onclick="location.reload()">새로고침</button>`:`<div class="gspin"></div><p class="mut">확인 중…</p>`;
+ else body=`<p class="mut" style="margin:0 0 18px">친구와 함께 짜는 여행 계획 노트.<br>로그인하면 어느 기기에서든 내 여행을 이어서 볼 수 있어요.</p>
+  ${P.includes('kakao')?`<button class="btn kko" data-act="auth-kakao"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 3C6.5 3 2 6.6 2 11c0 2.8 1.8 5.3 4.6 6.7l-1 3.7c-.1.4.3.7.6.5l4.3-2.9c.5.1 1 .1 1.5.1 5.5 0 10-3.6 10-8S17.5 3 12 3z"/></svg>카카오로 계속하기</button>`:''}
+  ${P.includes('google')?`<button class="btn ggl" data-act="auth-google"><svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>Google로 계속하기</button>`:''}
+  <p class="note" style="margin-top:16px">로그인하면 이용 중 만든 여행 정보가 내 계정에 저장돼요. 여권 같은 여행 문서는 이 기기에만 남아요.</p>`;
+ g.innerHTML=`<div class="gcard"><div class="glogo">${ic('pl',26)}</div><h1>여행 노트</h1>${body}</div>`}
+if(LOGIN)setTimeout(()=>{if(!window.TN_AUTH){S.authFail=1;gate()}},8000);
+window.TN_APP={data:()=>D,commit(fn,o){const b=o&&o.ifChanged?JSON.stringify(D.trips):null;fn(D,S);if(b!==null&&JSON.stringify(D.trips)===b)return false;if(S.view==='trip'&&!D.trips.some(t=>t.id===S.id))Object.assign(S,home());save();S.ks=1;render();return true},
+ busy:()=>!!DG||!!S.cp||!!(document.activeElement&&document.activeElement.matches&&document.activeElement.matches('input,textarea,select,[contenteditable="true"]'))||!!document.querySelector('#ov.on #md form'),
+ loaded(){if(!S.boot)return;S.boot=false;Object.assign(S,home());S.sec='';render();gate()},modal:h=>modal(h),close:()=>closeM(),toast:(m,a,f)=>toast(m,a,f),esc,ic};
+window.TN_onAuth=u=>{const prev=S.user;S.user=u||null;
+ if(u){D.me={...D.me,name:u.name||D.me.name,email:u.email||D.me.email};try{localStorage.setItem('tripnote-v4',JSON.stringify(D))}catch(e){}if($('#ov').classList.contains('on')&&$('#md .lgm'))closeM();if(LOGIN&&!prev){S.boot=true;setTimeout(()=>TN_APP.loaded(),10000)}}
+ S.ks=1;render();gate()};
 let RP=[];
 function drawRoute(){const s=$('#rsv');if(!s)return;const pts=RP;const W=s.clientWidth,H=s.clientHeight;if(!W)return;const m=W<520?26:56,y=H-56;
  const xs=pts.map((p,i)=>m+i*(W-2*m)/(pts.length-1));let g='';
@@ -746,9 +768,9 @@ function setView(){const s=D.set,sw=(k,l,d)=>`<div class="srw"><span>${l}<small>
  <div class="sec"><h3>환경설정</h3><div class="srw"><span>화면 모드<small>시스템을 고르면 기기 설정을 따라가요</small></span><div class="seg">${[['system','시스템'],['light','라이트'],['dark','다크']].map(([k,n])=>`<button class="${(s.theme||'system')===k?'on':''}" data-thm="${k}">${n}</button>`).join('')}</div></div><div class="srw"><span>온도 단위</span><div class="seg"><button class="${s.unit==='C'?'on':''}" data-unit="C">°C</button><button class="${s.unit==='F'?'on':''}" data-unit="F">°F</button></div></div>
  <div class="srw"><span>언어</span><select data-set="lang"><option value="ko" ${s.lang==='ko'?'selected':''}>한국어</option><option value="en" ${s.lang==='en'?'selected':''}>English</option><option value="ja" ${s.lang==='ja'?'selected':''}>日本語</option></select></div></div>
  <div class="sec"><h3>알림</h3>${sw('n1','항공권 가격 변동','선택한 날짜의 최저가가 내려가면 알려 줘요')}${sw('n2','일정 알림','출발 전날과 각 일정 30분 전')}${sw('n3','친구 활동','공유 여행에 친구가 일정을 추가하면')}</div>
- <div class="sec"><h3>데이터</h3>${window.TN_SYNC&&S.user?(()=>{const n=D.trips.filter(t=>t.localOnly||!t.acct).length,m=D.trips.filter(t=>t.acct&&t.sid).length;return `<div class="srw"><span>계정에 저장된 여행 ${m}개<small>${n?`이 기기에만 있는 여행이 ${n}개 있어요`:'이 기기의 여행이 모두 계정에 저장돼 있어요'}</small></span>${n?`<button class="btn sm ac" data-act="sync-upload">계정에 올리기</button>`:''}</div><div class="srw"><span>받은 초대<small>친구가 내 이메일로 보낸 여행 초대를 확인해요</small></span><button class="btn sm" data-act="sync-invites">초대 확인</button></div>`})():''}<div class="srw"><span>예시 데이터로 초기화<small>이 브라우저에 저장된 여행을 처음 상태로 돌려요</small></span><button class="btn sm" data-act="reset">초기화</button></div></div></div>`}
+ <div class="sec"><h3>데이터</h3>${window.TN_SYNC&&S.user?(()=>{const n=D.trips.filter(t=>t.localOnly||!t.acct).length,m=D.trips.filter(t=>t.acct&&t.sid).length;return `<div class="srw"><span>계정에 저장된 여행 ${m}개<small>${n?`이 기기에만 있는 여행이 ${n}개 있어요`:'이 기기의 여행이 모두 계정에 저장돼 있어요'}</small></span>${n?`<button class="btn sm ac" data-act="sync-upload">계정에 올리기</button>`:''}</div><div class="srw"><span>받은 초대<small>친구가 내 이메일로 보낸 여행 초대를 확인해요</small></span><button class="btn sm" data-act="sync-invites">초대 확인</button></div>`})():''}${LOGIN?`<div class="srw"><span>예시 여행 추가하기<small>둘러보기용 예시 여행 3개를 내 여행에 더해요. 지금 여행은 그대로예요</small></span><button class="btn sm" data-act="reset">추가</button></div>`:`<div class="srw"><span>예시 데이터로 초기화<small>이 브라우저에 저장된 여행을 예시 여행으로 바꿔요</small></span><button class="btn sm" data-act="reset">초기화</button></div>`}</div></div>`}
 
-function render(){if(S.cp)closePop();side();top();const v=$('#view');S.pick=null;const ky=S.ks?v.scrollTop:null;v.classList.toggle('still',!!S.ks);S.ks=0;
+function render(){if(S.cp)closePop();side();top();if(LOGIN)setTimeout(gate,0);const v=$('#view');S.pick=null;const ky=S.ks?v.scrollTop:null;v.classList.toggle('still',!!S.ks);S.ks=0;
  v.innerHTML=S.view==='trip'?tripView():S.view==='past'?pastView():S.view==='new'?newView():setView();
  const w=$('#ttw');
  if(w){if(S.tts){w.scrollTop=S.tts[0];w.scrollLeft=S.tts[1]}else{const f=S.focus;const first=t0=>T().ev.filter(e=>e.d===t0).sort((a,b)=>tm(a.s)-tm(b.s))[0];const NI=nowInfo(),fe=f&&first(f);w.scrollTop=f&&f===NI.d?Math.max(0,NI.m/30*RH-RH*4):fe?Math.max(0,tm(fe.s)/30*RH-RH*2):7*2*RH;const col=f&&w.querySelector(`[data-col="${f}"]`);w.scrollLeft=col?Math.max(0,col.offsetLeft-w.querySelector('.axis').offsetWidth):0;if(f)v.scrollTop=w.offsetTop-80}
@@ -811,7 +833,7 @@ document.addEventListener('click',e=>{
  if(d.act==='unfinish'){t.status='plan';t.keep=true;t.auto=false;setSec('');toast('계획 중인 여행으로 되돌렸어요');return render()}
  if(d.act==='replan'){const off=diff(t.start,addD(TODAY,30));const n=JSON.parse(JSON.stringify(t));Object.assign(n,{id:'t'+Date.now(),title:t.title+' (다시)',status:'plan',start:addD(t.start,off),end:addD(t.end,off),fbook:{},hbook:{},exp:[],pack:[{x:'여권',d:false}],rate:0,memo:'',pics:[],keep:false,auto:false,members:[own()],access:'restricted'});
   n.stops.forEach(s=>{s.from=addD(s.from,off);s.to=addD(s.to,off)});n.ev=n.ev.filter(x=>!x.auto).map(x=>({...x,id:uid(),d:addD(x.d,off)}));D.trips.unshift(n);S.id=n.id;S.view='trip';setSec('');toast('이 여행을 바탕으로 새 계획을 만들었어요');return render()}
- if(d.act==='reset'){D=seed();D.trips.forEach(autoEv);applyTheme();S.view='trip';S.id='jp26';setSec('');toast('초기화했어요');return render()}
+ if(d.act==='reset'){if(LOGIN){const add=seed().trips.filter(x=>!D.trips.some(y=>y.id===x.id));add.forEach(autoEv);D.trips.push(...add);save();S.view='trip';S.id=add[0]?add[0].id:S.id;setSec('');toast(add.length?`예시 여행 ${add.length}개를 추가했어요`:'예시 여행이 이미 있어요');return render()}D=seed();D.trips.forEach(autoEv);applyTheme();S.view='trip';S.id='jp26';setSec('');toast('초기화했어요');return render()}
  if(d.act==='addstop')return picker('add');
  if(d.act==='newev'){const day=S.focus||span(t.start,t.end)[0];const m=freeAt(t,day,60);return evForm({d:day,s:ft(m),e:ft(m+60),cat:'see'},true)}
  if(d.act==='editev'){const ev=S.ef;return evForm(ev,false)}
@@ -841,7 +863,9 @@ document.addEventListener('click',e=>{
  if(d.invm){const m=t.members.find(x=>x.id===d.invm);return m&&inviteMember(t,m)}
  if(d.act==='sync-invites'){window.TN_SYNC?.showInvites();return}
  if(d.act==='sync-upload'){window.TN_SYNC?.askAgain();return}
- if(d.act==='logout'){window.TN_AUTH?.signOut().then(()=>{toast('로그아웃했어요')});return}
+ if(d.act==='logout'){(async()=>{try{if(window.TN_SYNC&&TN_SYNC.stop)await TN_SYNC.stop();await window.TN_AUTH?.signOut()}catch(e){toast('로그아웃하지 못했어요');return}
+  if(LOGIN){D.trips=[];D.me={...ME};try{localStorage.setItem('tripnote-v4',JSON.stringify(D))}catch(e){}Object.assign(S,home());S.sec='';render();gate()}
+  toast('로그아웃했어요')})();return}
  if(d.route)return routeModal(t,d.route);
  if(d.fxc){S.fxc=d.fxc;S.ks=1;return render()}
  if(d.fxr){S.fxr=d.fxr;S.ks=1;return render()}

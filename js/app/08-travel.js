@@ -173,6 +173,24 @@ function flinks(t) {
     ]
   ];
 }
+/* 제휴 링크: js/partners.js에 아고다 CID, 트립닷컴 Allianceid·SID를 넣으면 그 링크로 열려요. 비어 있으면 '준비 중' */
+const PARTNER = () => window.TN_PARTNERS || {};
+function affUrl(nm, u) {
+  const P = PARTNER(),
+    j = u.includes('?') ? '&' : '?';
+  if (nm === '아고다' && P.agodaCid) return u + j + 'cid=' + encodeURIComponent(P.agodaCid);
+  if (nm === '트립닷컴' && P.tripAllianceId && P.tripSid)
+    return (
+      u +
+      j +
+      'Allianceid=' +
+      encodeURIComponent(P.tripAllianceId) +
+      '&SID=' +
+      encodeURIComponent(P.tripSid) +
+      '&trip_sub1=tripnote'
+    );
+  return '';
+}
 function hlinks(t, s) {
   const h = hpOf(t),
     n = Math.max(1, diff(s.from, s.to)),
@@ -208,6 +226,13 @@ function hlinks(t, s) {
     ]
   ];
 }
+const affNote = () => {
+  const P = PARTNER(),
+    L = [P.agodaCid && '아고다', P.tripAllianceId && P.tripSid && '트립닷컴'].filter(Boolean);
+  return L.length
+    ? `<p class="adnote"><b>광고</b> ${L.join('·')} 링크는 제휴 링크예요. 이 링크로 예약하면 여행 노트가 해당 회사에서 예약 금액의 일부를 수수료로 받아요. 예약하는 분이 내는 가격은 같아요.</p>`
+    : '';
+};
 const stp = (k, f, v, min, max, lab, sub = '') =>
   `<div class="stp"><span>${lab}${sub ? `<small>${sub}</small>` : ''}</span><div><button type="button" data-stp="${k}:${f}:-1" ${v <= min ? 'disabled' : ''} aria-label="${lab} 줄이기">−</button><b>${v}</b><button type="button" data-stp="${k}:${f}:1" ${v >= max ? 'disabled' : ''} aria-label="${lab} 늘리기">+</button></div></div>`;
 const ageSel = (k, o, mx = 17) =>
@@ -302,19 +327,20 @@ function hotelSec(t) {
       gs = { ...s, from: g.from, to: g.to };
     return `<div class="${many ? 'hseg' : ''}">${many ? `<div class="hsh"><b>숙소 ${g.j + 1}</b><span>${mdw(g.from)} 체크인 → ${mdw(g.to)} 체크아웃 · ${n}박</span>${b.name ? '<span class="chip t">예약 기록됨</span>' : ''}</div>` : ''}
   <div class="twocol"><div class="gol">${hlinks(t, gs)
-    .map(([nm, u, d, ok], j) =>
-      j === 0
-        ? `<a class="go2" href="${esc(u)}" target="_blank" rel="noopener"><b>${nm}</b><small>${md(g.from)} 체크인 · ${n}박 · 객실 ${h.rooms}개 · ${h.adult + h.child}명</small>${ic('arr', 18)}</a>`
-        : `<button type="button" class="go2 soon" data-soon="${nm}"><b>${nm} <span class="chip">준비 중</span></b><small>제휴 프로그램 연동 후 열릴 예정이에요</small>${ic('arr', 18)}</button>`
-    )
+    .map(([nm, u, d, ok], j) => {
+      const au = j ? affUrl(nm, u) : '';
+      return j === 0 || au
+        ? `<a class="go2" href="${esc(au || u)}" target="_blank" rel="${au ? 'sponsored noopener' : 'noopener'}"><b>${nm}${au ? ' <span class="chip ad">광고 · 제휴</span>' : ''}</b><small>${d && !ok ? esc(d) : `${md(g.from)} 체크인 · ${n}박 · 객실 ${h.rooms}개 · ${h.adult + h.child}명`}</small>${ic('arr', 18)}</a>`
+        : `<button type="button" class="go2 soon" data-soon="${nm}"><b>${nm} <span class="chip">준비 중</span></b><small>제휴 프로그램 연동 후 열릴 예정이에요</small>${ic('arr', 18)}</button>`;
+    })
     .join(
       ''
-    )}<button type="button" class="btn sm" data-copy="${esc(`${EN[s.c] || s.c} · ${g.from} ~ ${g.to} (${n}박) · 객실 ${h.rooms}개 · 성인 ${h.adult}명${h.child ? ' · 어린이 ' + h.child + '명' : ''}`)}" data-cmsg="검색 정보를 복사했어요. 사이트 검색창에 붙여 넣으세요" style="justify-self:start">${ic('note', 14)}검색 정보 복사</button></div>
+    )}${affNote()}<button type="button" class="btn sm" data-copy="${esc(`${EN[s.c] || s.c} · ${g.from} ~ ${g.to} (${n}박) · 객실 ${h.rooms}개 · 성인 ${h.adult}명${h.child ? ' · 어린이 ' + h.child + '명' : ''}`)}" data-cmsg="검색 정보를 복사했어요. 사이트 검색창에 붙여 넣으세요" style="justify-self:start">${ic('note', 14)}검색 정보 복사</button></div>
   <form class="efrm" style="margin:0" data-hbf="${k}"><h3 style="font-size:16px;margin-bottom:8px">예약한 숙소${many ? ' ' + (g.j + 1) : ''}</h3><div class="g2" style="margin:0"><label>숙소 이름<input name="name" value="${esc(b.name || '')}" placeholder="예: 신주쿠 그레이서리 호텔" required></label><label>주소 또는 예약 링크 (선택)<input name="addr" value="${esc(b.addr || b.link || '')}" placeholder="주소는 지도·길찾기에, 링크는 예약 페이지로 쓰여요"></label></div>
   <div class="g2">${tbtn('hci' + k, b.ci || '15:00', '체크인')}${tbtn('hco' + k, b.co || '11:00', '체크아웃')}<label>총 금액 (원, 선택)<input name="price" inputmode="numeric" value="${b.price || ''}" placeholder="예: 320000"></label></div>
   <div class="mf" style="margin-top:12px">${b.name ? `<button type="button" class="btn dg" data-hbdel="${k}">지우기</button><span class="sp"></span>` : ''}<button class="btn ac">${b.name ? '고치기' : '기록하기'}</button></div></form></div></div>`;
   };
-  return `<div class="dh"><h2>숙소</h2></div><p class="mut">인원과 객실 수를 고르면 도시마다 체크인·체크아웃 날짜가 채워진 Booking.com 숙소 검색으로 이동해요. 예약한 숙소를 적어 두면 일정표에 체크인·체크아웃이 들어가요.</p>
+  return `<div class="dh"><h2>숙소</h2></div><p class="mut">인원과 객실 수를 고르면 도시마다 체크인·체크아웃 날짜가 채워진 숙소 검색 결과로 이동해요. 예약한 숙소를 적어 두면 일정표에 체크인·체크아웃이 들어가요.</p>
  <div class="efrm" style="margin-top:14px"><div class="tph">객실과 인원</div><div class="stps">${stp('h', 'rooms', h.rooms, 1, 9, '객실')}${stp('h', 'adult', h.adult, 1, 20, '성인')}${stp('h', 'child', h.child, 0, 8, '어린이', '만 17세 이하')}</div>${ageSel('h', h)}
  <label class="tog" style="margin-top:10px"><input type="checkbox" data-hchk="multi" ${h.multi ? 'checked' : ''}>한 도시 안에서도 날마다 숙소가 달라요</label>${h.multi ? '<p class="sub" style="margin:2px 0 0 28px">도시마다 ‘숙소를 옮기는 날’을 정하면, 날짜를 나눠서 따로 검색하고 기록할 수 있어요.</p>' : ''}</div>
  ${t.stops

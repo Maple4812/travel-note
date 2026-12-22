@@ -7,13 +7,14 @@
  *
  * 이 파일은 split 도구가 만들어요. 직접 고치지 마세요.
  */
-const VERSION = '12572a0b3b9c';
+const VERSION = '0d6e58248265';
 const SHELL = [
   './',
   'manifest.webmanifest',
   'css/style.css',
   'js/data.js',
   'js/config.js',
+  'js/partners.js',
   'js/app/01-util.js',
   'js/app/02-places.js',
   'js/app/03-state.js',
@@ -105,7 +106,7 @@ self.addEventListener('fetch', e => {
   if (url.origin === self.location.origin) {
     if (/\/view\.html$/.test(url.pathname)) return; // 공개 보기 페이지는 항상 서버에서
     if (req.mode === 'navigate') return e.respondWith(networkFirst(req, './'));
-    if (/\/js\/config\.js$/.test(url.pathname)) return e.respondWith(networkFirst(req));
+    if (/\/js\/(config|partners)\.js$/.test(url.pathname)) return e.respondWith(networkFirst(req)); // 직접 고치는 설정 파일은 항상 최신으로
     return e.respondWith(caches.match(req, { ignoreSearch: true }).then(hit => hit || fetch(req)));
   }
   if (CDN_HOSTS.includes(url.hostname)) return e.respondWith(cacheFirst(req));

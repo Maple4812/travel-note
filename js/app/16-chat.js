@@ -119,7 +119,7 @@ function chatList(t) {
       .map(u => ({ u, i: mapInfo(u) }))
       .filter(x => x.i);
     h += `<div class="cm ${mine ? 'mine' : ''} ${first ? 'first' : ''} ${CH.sel === m.id ? 'sel' : ''}" data-chm="${m.id}">${!mine && sh ? `<div class="cmav">${first ? chatAv(who, 30) : ''}</div>` : ''}<div class="cmb">${!mine && sh && first ? `<div class="cmn">${esc(who.n)}</div>` : ''}
-  <div class="cmr">${m.card ? chatCard(t, m.card) : `<div class="bub">${chatText(m.text)}</div>`}<div class="cma">${m.text && ed ? `<button type="button" data-chpk="${m.id}" title="준비물에 추가" aria-label="준비물에 추가">${ic('chk', 14)}</button>` : ''}${m.text ? `<button type="button" data-chcp="${m.id}" title="복사" aria-label="복사">${ic('doc', 14)}</button>` : ''}${mine ? `<button type="button" data-chdel="${m.id}" title="삭제" aria-label="삭제">${ic('trash', 14)}</button>` : ''}</div></div>
+  <div class="cmr">${m.card ? chatCard(t, m.card) : `<div class="bub">${chatText(m.text)}</div>`}<div class="cma">${m.text ? `<button type="button" data-chcp="${m.id}" title="복사" aria-label="복사">${ic('doc', 14)}</button>` : ''}${mine ? `<button type="button" data-chdel="${m.id}" title="삭제" aria-label="삭제">${ic('trash', 14)}</button>` : ''}</div></div>
   ${maps.length && ed ? `<div class="cmx">${maps.map(x => `<button type="button" class="chip" data-chev="${m.id}|${esc(x.u)}">${ic('cal', 13)}일정표에 추가${x.i.name ? ` · ${esc(x.i.name.length > 18 ? x.i.name.slice(0, 17) + '…' : x.i.name)}` : ''}</button>`).join('')}</div>` : ''}
   ${last ? `<div class="cmt">${chatTime(m.at)}${S.user && t.sid && !m.sid ? ' · 보내는 중' : ''}</div>` : ''}</div></div>`;
     prev = m;
@@ -355,32 +355,20 @@ function chatClick(e) {
           : t.start;
     const mn = freeAt(t, day, 60);
     return evForm(
-      { d: day, s: ft(mn), e: ft(mn + 60), cat: 'see', title: name, loc: i.name || '', link: u },
+      {
+        d: day,
+        s: ft(mn),
+        e: ft(mn + 60),
+        cat: 'see',
+        title: name,
+        loc: i.name || '',
+        link: u,
+        fromChat: 1
+      },
       true
     );
   }
-  if (d.chpk) {
-    const m = (t.msgs || []).find(x => x.id === d.chpk);
-    if (!m) return;
-    const lines = m.text
-      .replace(URL_RE, '')
-      .split('\n')
-      .map(s => s.replace(/^[-•*·\s]+/, '').trim())
-      .filter(Boolean)
-      .slice(0, 20);
-    if (!lines.length) return;
-    lines.forEach(x => t.pack.push({ x: x.slice(0, 80), d: false }));
-    save();
-    if (S.sec === 'pack') {
-      S.ks = 1;
-      render();
-    }
-    return toast(
-      lines.length > 1
-        ? `준비물 ${lines.length}개를 추가했어요`
-        : `‘${lines[0].slice(0, 20)}’을(를) 준비물에 추가했어요`
-    );
-  }
+
   if (d.chcp) {
     const m = (t.msgs || []).find(x => x.id === d.chcp);
     return m && copy(m.text, '복사했어요');

@@ -26,6 +26,12 @@ const SPC = {
   해변: '#0891b2'
 };
 const gmq = q => `https://www.google.com/maps/search/?api=1&query=${enc(q)}`;
+const durTxt = m => {
+  m = Math.round(m);
+  const h = Math.floor(m / 60),
+    n = m % 60;
+  return h ? (n ? `${h}시간 ${n}분` : `${h}시간`) : `${n}분`;
+};
 const hrs = h => (h < 1 ? `${Math.round(h * 60)}분` : `${h}시간`);
 const SPK = {};
 SPOT_GEO.split('\n').forEach(l => {

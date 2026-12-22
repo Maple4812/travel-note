@@ -38,9 +38,15 @@ function saveEv(t, o, c, cu, id) {
       toastS('일정과 경비를 함께 추가했어요', o);
     } else toastS('일정을 추가했어요', o);
   }
+  const go = S.ef?.fromChat && !id;
   S.pend = null;
   S.focus = o.d;
   closeM();
+  if (go) {
+    setSec('sched');
+    S.focus = S.vday = o.d;
+    if (S.mob && CH.open) chatToggle(false);
+  }
   render();
 }
 function ovAsk(t, o, ov, id) {
@@ -466,7 +472,7 @@ function moveRz(y) {
     sm = document.createElement('small');
     el.append(sm);
   }
-  sm.textContent = `${ft(DG.ns)}–${shw(ft(DG.ne))} · ${Math.round((DG.ne - DG.ns) / 6) / 10}시간`;
+  sm.textContent = `${ft(DG.ns)}–${shw(ft(DG.ne))} · ${durTxt(DG.ne - DG.ns)}`;
   const w = $('#ttw');
   if (w) {
     const wr = w.getBoundingClientRect();

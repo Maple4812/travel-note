@@ -347,11 +347,19 @@ function glance(t) {
         `<div class="gb" style="grid-column:span ${g.n};--c:${ci(g.s).cl};--i:${i}" title="${esc(g.s.c)} · ${g.n}일"><b>${esc(g.s.c)}</b>${g.n > 1 ? `<small>${g.n}일</small>` : ''}</div>`
     )
     .join('');
+  const done = t.status === 'done';
   const cells = days
     .map((d, i) => {
-      const w = wx(stopOn(t, d), d),
-        wd = pd(d).getDay();
-      return `<button class="gd ${d === TODAY ? 'tdy' : ''}" style="--i:${i}" data-calday="${d}" title="${mdw(d)} 일정표 열기"><small class="${wd === 0 ? 'su' : wd === 6 ? 'sa' : ''}">${md(d)} ${WK[wd]}</small>${ico(w.k)}<b>${deg(w.hi)}</b></button>`;
+      const wd = pd(d).getDay(),
+        dl = `<small class="${wd === 0 ? 'su' : wd === 6 ? 'sa' : ''}">${md(d)} ${WK[wd]}</small>`;
+      if (done) {
+        const pic = (t.jr || []).find(j => j.d === d && j.pic)?.pic,
+          ne = t.ev.filter(e => e.d === d).length,
+          nj = (t.jr || []).filter(j => j.d === d).length;
+        return `<button class="gd past" style="--i:${i}" data-calday="${d}" title="${mdw(d)} · 일정 ${ne}개${nj ? ` · 기록 ${nj}개` : ''}">${dl}${pic ? `<img class="gpic" src="${pic}" alt="">` : `<span class="gday">${i + 1}일차</span>`}<b class="gcnt">${ne || nj ? [ne && `일정 ${ne}`, nj && `기록 ${nj}`].filter(Boolean).join(' · ') : '—'}</b></button>`;
+      }
+      const w = wx(stopOn(t, d), d);
+      return `<button class="gd ${d === TODAY ? 'tdy' : ''}" style="--i:${i}" data-calday="${d}" title="${mdw(d)} 일정표 열기">${dl}${ico(w.k)}<b>${deg(w.hi)}</b></button>`;
     })
     .join('');
   return `<div class="glw"><div class="gl" style="grid-template-columns:repeat(${days.length},minmax(58px,1fr))">${band}${cells}</div></div>`;

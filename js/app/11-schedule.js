@@ -152,10 +152,10 @@ function sched(t, days) {
     .map(d => {
       const i = days.indexOf(d),
         s = stopOn(t, d),
-        w = wx(s, d);
+        w = t.status === 'done' ? null : wx(s, d);
       const R = routeInfo(t, d),
         tzs = tzShort(s, d);
-      return `<div class="th ${S.focus === d ? 'focus' : ''}"><b>${i + 1}일차 · ${mdw(d)}</b>${esc(s.c)} · ${WXN[w.k]} ${deg(w.hi)}${tzs ? ` · <span title="${tzLab(s, d)}">${tzs}</span>` : ''}${d === NI.d ? ' · <span style="color:var(--ac);font-weight:700">오늘</span>' : ''}${R.pts.length > 1 ? `<button class="rtb" data-route="${d}" title="이날 동선을 지도로 보기">${ic('pin', 12)}동선</button>` : ''}</div>`;
+      return `<div class="th ${S.focus === d ? 'focus' : ''}"><b>${i + 1}일차 · ${mdw(d)}</b>${esc(s.c)}${w ? ` · ${WXN[w.k]} ${deg(w.hi)}` : ''}${tzs ? ` · <span title="${tzLab(s, d)}">${tzs}</span>` : ''}${d === NI.d ? ' · <span style="color:var(--ac);font-weight:700">오늘</span>' : ''}${R.pts.length > 1 ? `<button class="rtb" data-route="${d}" title="이날 동선을 지도로 보기">${ic('pin', 12)}동선</button>` : ''}</div>`;
     })
     .join('');
   const axis = [...Array(24)]

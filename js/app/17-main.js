@@ -461,6 +461,17 @@ function applyTheme() {
   const m = D.set?.theme || 'system';
   if (m === 'system') RT.removeAttribute('data-mode');
   else RT.setAttribute('data-mode', m);
+  /* 휴대폰 상단 막대 색도 고른 모드에 맞춰요 (홈 화면 앱) */
+  document.querySelectorAll('meta[name=theme-color]').forEach(x => {
+    if (!x.dataset.media) x.dataset.media = x.getAttribute('media') || '';
+    if (m === 'system') {
+      x.content = x.dataset.media.includes('dark') ? '#0f141b' : '#ffffff';
+      if (x.dataset.media) x.setAttribute('media', x.dataset.media);
+    } else {
+      x.content = m === 'dark' ? '#0f141b' : '#ffffff';
+      x.removeAttribute('media');
+    }
+  });
 }
 applyTheme();
 document.addEventListener('dblclick', e => {

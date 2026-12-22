@@ -28,11 +28,11 @@
 }
 :root[data-mode='light'],
 :root[data-mode='light'] body {
-  color-scheme: light !important;
+  color-scheme: only light !important;
 }
 :root[data-mode='dark'],
 :root[data-mode='dark'] body {
-  color-scheme: dark !important;
+  color-scheme: only dark !important;
 }
 * {
   box-sizing: border-box;
@@ -1600,19 +1600,32 @@ a.btn {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+#chS {
+  flex: 0 0 auto;
+}
+.chl {
+  min-height: 0;
+}
 .chsheet {
   border-top: 1px solid var(--line);
   background: var(--card);
-  max-height: 46%;
+  height: min(300px, 45vh);
   display: flex;
   flex-direction: column;
   animation: qsin 0.16s ease;
+}
+.chsl {
+  flex: 1;
+  min-height: 0;
 }
 .chsh {
   display: flex;
   align-items: center;
   gap: 8px;
   padding: 8px 10px;
+}
+.chsh .sp {
+  flex: 1;
 }
 .chsl {
   overflow-y: auto;

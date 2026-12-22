@@ -5,6 +5,40 @@
  * 파일끼리는 같은 전역 이름(const·function)을 함께 써요. 페이지를 열 때 바로 실행되는 코드는
  * 앞 번호 파일에 있는 것만 쓸 수 있어요.
  */
+addEventListener('popstate', e => {
+  const st = e.state;
+  if (!st || !st.tn) return;
+  /* 창(모달)이나 날짜 선택이 열려 있으면 뒤로가기는 그것만 닫고 화면은 그대로 */
+  if (QS.on || S.cp || $('#ov').classList.contains('on')) {
+    qsClose();
+    if (S.cp) closePop();
+    if ($('#ov').classList.contains('on')) closeM();
+    try {
+      history.pushState(JSON.parse(NAV.k), '');
+    } catch (e) {}
+    return;
+  }
+  S.view = st.v;
+  S.id = st.id || S.id;
+  S.sec = st.sec || '';
+  S.tts = null;
+  S.focus = '';
+  if (S.sec === 'sched') {
+    const t = T(),
+      n = t && nowInfo(t);
+    if (t && n.d >= t.start && n.d <= t.end) {
+      S.focus = n.d;
+      S.vday = n.d;
+    }
+  }
+  if (S.view === 'trip' && !D.trips.some(t => t.id === S.id)) {
+    Object.assign(S, home());
+    S.sec = '';
+  }
+  NAV.k = JSON.stringify(navSt());
+  render();
+});
+ro.observe($('#view'));
 // 클릭 처리: 누른 요소(b)와 data-속성(d), 지금 여행(t)을 구한 뒤,
 // 각 파일에서 onClick으로 등록한 처리 함수를 번호 순서대로 불러요. NEXT가 아닌 값을 돌려주면 거기서 끝나요.
 document.addEventListener('click', e => {

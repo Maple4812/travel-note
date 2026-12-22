@@ -63,6 +63,42 @@
     if (typeof window.TN_onAuth === 'function') window.TN_onAuth(user);
   }
 
-  sb.auth.getSession().then(({ data }) => push(toUser(data.session)));
-  sb.auth.onAuthStateChange((_event, session) => push(toUser(session)));
+  // 인터넷이 없을 때: 로그인 연장(토큰 새로 받기)이 안 돼도 로그아웃된 것처럼 굴지 않고,
+  // 이 기기에 남아 있는 로그인 정보로 앱을 열어요. 연결되면 Supabase가 알아서 다시 연장해요.
+  const storeKey = 'sb-' + new URL(C.supabaseUrl).hostname.split('.')[0] + '-auth-token';
+  function savedSession() {
+    try {
+      const s = JSON.parse(localStorage.getItem(storeKey));
+      const v = s && (s.currentSession || s);
+      return v && v.user ? v : null;
+    } catch (e) {
+      return null;
+    }
+  }
+  const netErr = err =>
+    navigator.onLine === false ||
+    !!(err && /fetch|network|timeout|retryable/i.test(`${err.name} ${err.message}`));
+  let offlineUser = false;
+
+  sb.auth
+    .getSession()
+    .then(({ data, error }) => {
+      if (!data.session && netErr(error) && savedSession()) {
+        offlineUser = true;
+        return push(toUser(savedSession()));
+      }
+      push(toUser(data.session));
+    })
+    .catch(err => {
+      const s = netErr(err) ? savedSession() : null;
+      offlineUser = !!s;
+      push(toUser(s));
+    });
+  sb.auth.onAuthStateChange((event, session) => {
+    if (event === 'INITIAL_SESSION') return; // 처음 상태는 위의 getSession()이 알려 줘요
+    // 오프라인으로 연 동안에는 '세션 없음'을 직접 로그아웃했을 때만 받아들여요
+    if (!session && offlineUser && event !== 'SIGNED_OUT') return;
+    if (session) offlineUser = false;
+    push(toUser(session));
+  });
 })();

@@ -265,41 +265,7 @@ function navPush() {
   } catch (e) {}
   NAV.k = k;
 }
-addEventListener('popstate', e => {
-  const st = e.state;
-  if (!st || !st.tn) return;
-  /* 창(모달)이나 날짜 선택이 열려 있으면 뒤로가기는 그것만 닫고 화면은 그대로 */
-  if (QS.on || S.cp || $('#ov').classList.contains('on')) {
-    qsClose();
-    if (S.cp) closePop();
-    if ($('#ov').classList.contains('on')) closeM();
-    try {
-      history.pushState(JSON.parse(NAV.k), '');
-    } catch (e) {}
-    return;
-  }
-  S.view = st.v;
-  S.id = st.id || S.id;
-  S.sec = st.sec || '';
-  S.tts = null;
-  S.focus = '';
-  if (S.sec === 'sched') {
-    const t = T(),
-      n = t && nowInfo(t);
-    if (t && n.d >= t.start && n.d <= t.end) {
-      S.focus = n.d;
-      S.vday = n.d;
-    }
-  }
-  if (S.view === 'trip' && !D.trips.some(t => t.id === S.id)) {
-    Object.assign(S, home());
-    S.sec = '';
-  }
-  NAV.k = JSON.stringify(navSt());
-  render();
-});
 const ro = new ResizeObserver(() => drawRoute());
-ro.observe($('#view'));
 
 /* ---------- 클릭 처리 (화면 틀) ----------
  * 숫자는 확인 순서예요. 작은 번호부터 차례로 확인하고, 처리했으면 NEXT가 아닌 값을 돌려줘요. */

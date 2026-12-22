@@ -1,7 +1,7 @@
 /* 여행 노트 — 화면 틀
  * 사이드바, 위쪽 막대, 로그인 화면, 섹션 탭, render(), 뒤로가기
  *
- * 화면 코드는 js/app/ 안의 파일 16개로 나뉘어 있고, index.html에서 번호 순서대로 불러와요.
+ * 화면 코드는 js/app/ 안의 파일 17개로 나뉘어 있고, index.html에서 번호 순서대로 불러와요.
  * 파일끼리는 같은 전역 이름(const·function)을 함께 써요. 페이지를 열 때 바로 실행되는 코드는
  * 앞 번호 파일에 있는 것만 쓸 수 있어요.
  */
@@ -112,7 +112,11 @@ window.TN_APP = {
   close: () => closeM(),
   toast: (m, a, f) => toast(m, a, f),
   esc,
-  ic
+  ic,
+  chat: () => {
+    CH.last = '';
+    chatSync();
+  }
 };
 window.TN_onAuth = u => {
   const prev = S.user;
@@ -240,6 +244,7 @@ function render() {
   drawRoute();
   save();
   navPush();
+  chatSync();
   if (S.view === 'past') drawWorld();
   if (S.view === 'trip' && S.sec === 'docs') {
     const t = T();

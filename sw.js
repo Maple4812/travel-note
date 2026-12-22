@@ -7,7 +7,7 @@
  *
  * 이 파일은 split 도구가 만들어요. 직접 고치지 마세요.
  */
-const VERSION = '364abb498d08';
+const VERSION = '1009e8d78d4c';
 const SHELL = [
   './',
   'manifest.webmanifest',
@@ -29,7 +29,8 @@ const SHELL = [
   'js/app/13-pickers.js',
   'js/app/14-views.js',
   'js/app/15-search.js',
-  'js/app/16-main.js',
+  'js/app/16-chat.js',
+  'js/app/17-main.js',
   'js/auth.js',
   'js/sync.js',
   'js/pwa.js',

@@ -1,7 +1,7 @@
 /* 여행 노트 — 시작과 이벤트 연결
  * 클릭·입력·키보드 이벤트 연결, 테마, 처음 화면 그리기
  *
- * 화면 코드는 js/app/ 안의 파일 16개로 나뉘어 있고, index.html에서 번호 순서대로 불러와요.
+ * 화면 코드는 js/app/ 안의 파일 17개로 나뉘어 있고, index.html에서 번호 순서대로 불러와요.
  * 파일끼리는 같은 전역 이름(const·function)을 함께 써요. 페이지를 열 때 바로 실행되는 코드는
  * 앞 번호 파일에 있는 것만 쓸 수 있어요.
  */
@@ -9,7 +9,8 @@ addEventListener('popstate', e => {
   const st = e.state;
   if (!st || !st.tn) return;
   /* 창(모달)이나 날짜 선택이 열려 있으면 뒤로가기는 그것만 닫고 화면은 그대로 */
-  if (QS.on || S.cp || $('#ov').classList.contains('on')) {
+  if (QS.on || S.cp || $('#ov').classList.contains('on') || CH.open) {
+    if (CH.open && !QS.on && !S.cp && !$('#ov').classList.contains('on')) chatToggle(false);
     qsClose();
     if (S.cp) closePop();
     if ($('#ov').classList.contains('on')) closeM();
@@ -292,6 +293,7 @@ document.addEventListener('submit', e => {
       memo: $('#eM').value.trim()
     };
     if (S.ef?.sp) o.sp = S.ef.sp;
+    if (S.ef?.link) o.link = S.ef.link;
     const c = parseFloat(($('#eC')?.value || '').replace(/,/g, '')) || 0,
       cu = $('#eCur')?.value || 'KRW',
       id = S.ef?.id;

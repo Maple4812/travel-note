@@ -72,6 +72,7 @@
     m[uid + ':pk'] = m[uid + ':pk'] || {}; // 준비물: { 여행 sid: hash }
     m[uid + ':pic'] = m[uid + ':pic'] || {}; // 사진 목록: { 여행 sid: hash }
     m[uid + ':ph'] = m[uid + ':ph'] || {}; // 서버에 있는 사진 파일: { 여행 sid: [사진이름…] }
+    m[uid + ':msg'] = m[uid + ':msg'] || {}; // 채팅·노트: { 메시지 sid: [여행 sid] }
     return m;
   }
   // ---------- 사진 ----------
@@ -250,7 +251,8 @@
       email: r.email || '',
       role: r.role === 'owner' ? 'owner' : r.role === 'viewer' ? 'viewer' : 'editor',
       st: r.status === 'pending' ? 'pending' : 'ok',
-      linked: !!r.user_id
+      linked: !!r.user_id,
+      uid: r.user_id || ''
     });
   }
 
@@ -387,7 +389,7 @@
     let q = sb()
       .from('trips')
       .select(
-        '*, trip_stops(*), events(*), event_categories(*), trip_members(*), expenses(*, expense_splits(*)), packing_items(*), journal_entries(*), trip_photos(*)'
+        '*, trip_stops(*), events(*), event_categories(*), trip_members(*), expenses(*, expense_splits(*)), packing_items(*), journal_entries(*), trip_photos(*), trip_messages(*)'
       );
     if (onlyIds) q = q.in('id', onlyIds);
     const { data, error } = await q.order('start_date');
@@ -399,6 +401,7 @@
       kmm = m[uid + ':mem'],
       kx = m[uid + ':exp'];
     await fetchPics(data, m);
+    const people = await fetchPeople(data);
     const serverIds = new Set(data.map(r => r.id));
     const scope = onlyIds ? new Set(onlyIds) : null; // 일부만 받았으면, 사라졌는지는 그 여행들만 판단해요
     if (stopped) return;
@@ -412,7 +415,7 @@
           const my = (r.trip_members || []).find(x => x.user_id === uid);
           if (my && my.role === 'viewer') {
             const ph = m[uid + ':ph'][r.id];
-            forgetTrip(m, r.id);
+            forgetTrip(m, r.id, true);
             if (ph) m[uid + ':ph'][r.id] = ph;
           }
         }
@@ -442,6 +445,8 @@
             mergeMembers(t, r, kmm);
             mergeExpenses(t, r, kx);
             mergeExtras(t, r, m);
+            mergeMsgs(t, r, m);
+            if (people) t.people = peopleOf(r, people);
             if (t.role === 'viewer') {
               // 서버에 없는 것(이 기기에서 만든 것)은 지워요
               t.ev = (t.ev || []).filter(e => e.auto || e.sid);
@@ -668,13 +673,13 @@
     });
   }
 
-  function forgetTrip(m, sid) {
+  function forgetTrip(m, sid, keepMsgs) {
     delete m[uid][sid];
     delete m[uid + ':cat'][sid];
     delete m[uid + ':pk'][sid];
     delete m[uid + ':pic'][sid];
     delete m[uid + ':ph'][sid];
-    for (const key of [':ev', ':mem', ':exp', ':jr']) {
+    for (const key of [':ev', ':mem', ':exp', ':jr', ...(keepMsgs ? [] : [':msg'])]) {
       const kk = m[uid + key];
       for (const id of Object.keys(kk)) if (kk[id][0] === sid) delete kk[id];
     }
@@ -900,6 +905,7 @@
     (t.members || []).forEach(x => delete x.sid);
     (t.exp || []).forEach(x => delete x.sid);
     (t.jr || []).forEach(x => delete x.sid);
+    (t.msgs || []).forEach(x => delete x.sid);
   }
 
   async function pushEvents(t, m) {
@@ -963,7 +969,13 @@
         clearChildSids(t);
       }
       if (t.sid) seenT.add(t.sid);
-      for (const e of [...manual(t), ...others(t), ...(t.exp || []), ...(t.jr || [])]) {
+      for (const e of [
+        ...manual(t),
+        ...others(t),
+        ...(t.exp || []),
+        ...(t.jr || []),
+        ...(t.msgs || [])
+      ]) {
         if (e.sid && seenE.has(e.sid)) delete e.sid;
         if (e.sid) seenE.add(e.sid);
       }
@@ -1061,7 +1073,7 @@
       document.activeElement &&
       document.activeElement.matches &&
       document.activeElement.matches(
-        'input:not([type=checkbox]):not([type=radio]),textarea,[contenteditable="true"]'
+        'input:not([type=checkbox]):not([type=radio]),textarea:not(#chIn),[contenteditable="true"]'
       );
     timer = setTimeout(run, ms == null ? (typing ? TYPING_DELAY : DELAY) : ms);
   }
@@ -1086,6 +1098,7 @@
       }
       if (!pulled) throw new Error(lastErr || '아직 서버에서 여행을 불러오지 못했어요');
       await push();
+      await pushMsgs();
       lastErr = null;
       status('ok', '저장됨');
       return true;
@@ -1285,6 +1298,153 @@
       <div class="mf"><button class="btn" data-act="close">나중에</button><span class="sp"></span><button class="btn ac" data-act="login">로그인하고 들어가기</button></div>`);
   }
 
+  // ---------- 채팅·노트 ----------
+  // 메시지는 고치지 않고 쓰기·지우기만 해요. 이 기기에서 쓴 것(sid 없음)은 올리고,
+  // 서버에서 사라진 것은 지우고, 이 기기에서 지운 것은 서버에서도 지워요.
+  const msgOf = (x, r) =>
+    Object.assign(x, {
+      sid: r.id,
+      u: r.author_id || '',
+      text: r.body || '',
+      at: Date.parse(r.created_at) || Date.now(),
+      card: r.card || undefined
+    });
+  function mergeMsgs(t, r, m) {
+    const km = m[uid + ':msg'];
+    const srv = r.trip_messages || [],
+      ids = new Set(srv.map(x => x.id));
+    t.msgs = t.msgs || [];
+    for (const x of srv) {
+      if (t.msgs.some(y => y.sid === x.id)) continue;
+      if (km[x.id]) continue; // 이 기기에서 지웠는데 아직 서버에 못 알렸어요
+      t.msgs.push(msgOf({ id: localId() }, x));
+      km[x.id] = [r.id];
+    }
+    t.msgs = t.msgs.filter(x => {
+      if (!x.sid || ids.has(x.sid)) return true;
+      delete km[x.sid];
+      return false;
+    });
+    for (const x of t.msgs) if (x.sid) km[x.sid] = [r.id];
+    t.msgs.sort((a, b) => (a.at || 0) - (b.at || 0));
+  }
+  const SENDING = new Set(); // 지금 올리는 중인 메시지 id (내 메시지의 실시간 알림이 먼저 와도 두 번 넣지 않게)
+  async function pushMsgs() {
+    const D = app().data(),
+      m = known(),
+      km = m[uid + ':msg'];
+    let changed = false;
+    for (const t of D.trips) {
+      if (t.acct !== uid || !t.sid || stopped) continue;
+      const list = t.msgs || [];
+      // 1) 새 메시지 (일정·경비 카드는 서버 id를 함께 적어요)
+      const fresh = list.filter(x => !x.sid);
+      if (fresh.length) {
+        const rows = fresh.map(x => {
+          let card = x.card || null;
+          if (card) {
+            const it =
+              card.t === 'ev'
+                ? (t.ev || []).find(e => e.id === card.id)
+                : (t.exp || []).find(e => e.id === card.id);
+            card = { ...card, sid: (it && it.sid) || card.sid || '' };
+          }
+          return {
+            id: newId(),
+            trip_id: t.sid,
+            author_id: uid,
+            body: String(x.text || '').slice(0, 4000),
+            card,
+            created_at: new Date(Math.min(x.at || Date.now(), Date.now())).toISOString()
+          };
+        });
+        rows.forEach(x => SENDING.add(x.id));
+        const r = await sb().from('trip_messages').insert(rows);
+        rows.forEach(x => SENDING.delete(x.id));
+        if (r.error) throw r.error;
+        fresh.forEach((x, i) => {
+          x.sid = rows[i].id;
+          if (x.u === 'me' || !x.u) x.u = uid;
+          if (rows[i].card) x.card = rows[i].card;
+          km[x.sid] = [t.sid];
+        });
+        changed = true;
+      }
+      // 2) 이 기기에서 지운 메시지
+      const alive = new Set(list.map(x => x.sid).filter(Boolean));
+      const gone = Object.keys(km).filter(id => km[id][0] === t.sid && !alive.has(id));
+      if (gone.length) {
+        const r = await sb().from('trip_messages').delete().in('id', gone);
+        if (r.error) throw r.error;
+        gone.forEach(id => delete km[id]);
+        changed = true;
+      }
+    }
+    if (changed) {
+      saveMeta(m);
+      try {
+        localStorage.setItem('tripnote-v4', JSON.stringify(D));
+      } catch (e) {}
+      if (app().chat) app().chat();
+    }
+  }
+  // 채팅 실시간 알림: 새 메시지는 알림 내용으로 바로 넣고, 지운 메시지는 바로 빼요
+  function onRemoteMsg(p) {
+    const ev = p.eventType || p.type;
+    const D = app().data();
+    if (ev === 'INSERT' && p.new && p.new.id) {
+      const r = p.new,
+        t = D.trips.find(x => x.sid === r.trip_id);
+      if (!t) return onRemote({ table: 'trips', new: { id: r.trip_id } });
+      if (SENDING.has(r.id) || (t.msgs || []).some(x => x.sid === r.id)) return;
+      const m = known();
+      if (m[uid + ':msg'][r.id]) return;
+      app().commit(() => {
+        t.msgs = t.msgs || [];
+        t.msgs.push(msgOf({ id: localId() }, r));
+        t.msgs.sort((a, b) => (a.at || 0) - (b.at || 0));
+      });
+      m[uid + ':msg'][r.id] = [t.sid];
+      saveMeta(m);
+      return;
+    }
+    if (ev === 'DELETE' && p.old && p.old.id) {
+      const id = p.old.id,
+        t = D.trips.find(x => (x.msgs || []).some(y => y.sid === id));
+      const m = known();
+      delete m[uid + ':msg'][id];
+      saveMeta(m);
+      if (t) app().commit(() => (t.msgs = t.msgs.filter(y => y.sid !== id)));
+    }
+  }
+  // 채팅에 보일 동행의 이름·프로필 사진
+  async function fetchPeople(data) {
+    const ids = [
+      ...new Set(
+        data
+          .flatMap(r => [r.owner_id, ...(r.trip_members || []).map(x => x.user_id)])
+          .filter(Boolean)
+      )
+    ];
+    if (!ids.length) return {};
+    try {
+      const r = await sb().from('profiles').select('id, name, avatar_url').in('id', ids);
+      if (r.error) return null;
+      return Object.fromEntries(
+        (r.data || []).map(p => [p.id, { n: p.name || '', av: p.avatar_url || '' }])
+      );
+    } catch (e) {
+      return null;
+    }
+  }
+  function peopleOf(r, all) {
+    const out = {};
+    [r.owner_id, ...(r.trip_members || []).map(x => x.user_id)].forEach(id => {
+      if (id && all[id]) out[id] = all[id];
+    });
+    return out;
+  }
+
   // ---------- 실시간 반영 ----------
   const RT_TABLES = [
     'trips',
@@ -1296,7 +1456,8 @@
     'expense_splits',
     'packing_items',
     'journal_entries',
-    'trip_photos'
+    'trip_photos',
+    'trip_messages'
   ];
   let chan = null,
     rtTimer = null;
@@ -1333,6 +1494,8 @@
     return null;
   }
   function onRemote(p) {
+    // 채팅은 알림에 담긴 내용을 바로 화면에 넣어요 (여행 전체를 다시 받지 않아요)
+    if (p && p.table === 'trip_messages') return onRemoteMsg(p);
     if (p !== undefined) {
       const id = tripOfChange(p);
       if (id) rtIds.add(id);

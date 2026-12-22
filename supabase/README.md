@@ -17,7 +17,7 @@
 
 | 함수 | 하는 일 | 상태 |
 |---|---|---|
-| `functions/weather` | 노르웨이 기상청(MET Norway) 예보 중계. 기상청은 요청에 앱 이름(User-Agent)을 요구하는데 브라우저는 그걸 못 바꿔서, 이 함수가 대신 받아 와요. 로그인 없이 부를 수 있어요(`verify_jwt = false`). | ⏳ 배포 전 |
+| `functions/weather` | 노르웨이 기상청(MET Norway) 예보 중계. 기상청은 요청에 앱 이름(User-Agent)을 요구하는데 브라우저는 그걸 못 바꿔서, 이 함수가 대신 받아 와요. 로그인 없이 부를 수 있어요(`verify_jwt = false`). | ✅ 2026-12-22 배포 (커넥터, verify_jwt 꺼짐) |
 
 ## 규칙
 

@@ -214,13 +214,33 @@ function evForm(o, isNew) {
  <div class="mf">${isNew ? '' : `<button type="button" class="btn dg" data-act="delev">삭제</button><span class="sp"></span>`}<button type="button" class="btn" data-act="close">취소</button><button class="btn ac">${isNew ? '추가' : '저장'}</button></div></form>`);
   setTimeout(() => $('#eT')?.focus(), 60);
 }
+/* 일정의 '지도에서 보기': 채팅 등에서 받은 지도 링크가 있으면 그 장소를 바로, 없으면 장소 이름(추천 장소는 현지 이름)+도시로 찾아요 */
+function evMap(e, s) {
+  const lk = [e.link, isU(e.loc) ? e.loc : ''].find(u => u && mapInfo(u));
+  if (lk) {
+    const i = mapInfo(lk);
+    return { url: lk, name: (e.loc && !isU(e.loc) ? e.loc : i.name) || '지도 링크' };
+  }
+  if (!e.loc || isU(e.loc)) return null;
+  const sp = e.sp && SPK[e.sp];
+  const q = sp && sp.lo ? sp.lo : e.loc;
+  return {
+    url: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(/공항|airport/i.test(q) ? q : q + ' ' + (EN[s.c] || s.c))}`,
+    name: e.loc
+  };
+}
 function evView(e) {
   const t = T(),
     c = catOf(t, e.cat),
     s = stopOn(t, e.d);
   modal(`<div class="evd" style="--c:${c.c}"><span class="chip" style="background:color-mix(in srgb,${c.c} 18%,transparent);color:var(--ink)"><i class="dot" style="background:${c.c}"></i>${esc(c.n)}</span><h3 style="margin-top:8px">${esc(e.title)}</h3>
  <div class="r">${ic('clk')}<span>${mdw(e.d)} · ${e.s} – ${shw(e.e)} <span class="mut">(${Math.round((tm(e.e) - tm(e.s)) / 6) / 10}시간)</span></span></div><div class="durq"><span class="mut" style="font-size:14px">길이</span><button class="btn sm" data-evdur="-30" ${tm(e.e) - tm(e.s) <= 30 ? 'disabled' : ''}>−30분</button><button class="btn sm" data-evdur="30" ${tm(e.e) >= 1439 ? 'disabled' : ''}>+30분</button><button class="btn sm" data-evdur="60" ${tm(e.e) >= 1439 ? 'disabled' : ''}>+1시간</button></div>
- ${e.loc && !isU(e.loc) ? `<div class="r">${ic('pin')}<span>${esc(e.loc)}<br><a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(e.loc + ' ' + s.c)}" target="_blank" rel="noopener">지도에서 보기</a></span></div>` : ''}${e.link || isU(e.loc) ? `<div class="r">${ic('share')}<span><a href="${esc(e.link || e.loc)}" target="_blank" rel="noopener">예약 페이지 열기</a></span></div>` : ''}
+ ${(() => {
+   const mp = evMap(e, s);
+   return mp
+     ? `<div class="r">${ic('pin')}<span>${esc(mp.name)}<br><a href="${esc(mp.url)}" target="_blank" rel="noopener">지도에서 보기</a></span></div>`
+     : '';
+ })()}
  ${e.memo ? `<div class="r">${ic('note')}<span style="white-space:pre-wrap">${esc(e.memo)}</span></div>` : ''}${(() => {
    const nx = t.ev
      .filter(x => x.d === e.d && x.id !== e.id && tm(x.s) >= tm(e.e))

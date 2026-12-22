@@ -34,6 +34,7 @@ travel-note/
 ├── js/
 │   ├── data.js     # 나라·도시·공항·시간대·추천 장소 같은 정적 데이터
 │   ├── config.js   # Supabase 주소와 Publishable key (비어 있으면 로그인 없이 동작)
+│   ├── partners.js # 제휴 번호 (아고다 CID, 트립닷컴 Allianceid·SID). 비어 있으면 그 버튼은 '준비 중'
 │   ├── app/        # 앱 화면과 동작 (번호 순서대로 불러와요)
 │   │   ├── 01-util.js       # 공통 도구: 날짜·숫자·아이콘·토스트·모달, 클릭 처리 등록(onClick)
 │   │   ├── 02-places.js     # 나라·도시 정보, 통화·금액, 시간대
@@ -62,7 +63,7 @@ travel-note/
     └── migrations/ # 데이터베이스 변경 기록 (날짜 순서로 적용)
 ```
 
-`data.js` → `config.js` → `app/01`~`17` → Supabase 라이브러리 → `auth.js` → `sync.js` → `pwa.js` 순서로 불러와요. 빌드 도구 없이 그대로 동작해요.
+`data.js` → `config.js` → `partners.js` → `app/01`~`17` → Supabase 라이브러리 → `auth.js` → `sync.js` → `pwa.js` 순서로 불러와요. 빌드 도구 없이 그대로 동작해요.
 
 `js/app/` 파일들은 같은 전역 이름(`const`·`function`)을 함께 써요. 그래서 **페이지를 열 때 바로 실행되는 코드는 앞 번호 파일에 있는 것만 쓸 수 있어요.** 버튼을 누를 때처럼 나중에 실행되는 코드는 어느 파일의 것이든 쓸 수 있어요. 버튼 클릭은 각 파일 맨 아래의 `onClick(번호, 함수)`에서 처리해요. `17-main.js`의 클릭 이벤트가 이 함수들을 번호 순서대로 불러서, 처리한 함수가 있으면 거기서 멈춰요. 새 버튼을 만들면 그 기능의 파일에 `onClick`을 추가하고, 버튼의 `data-` 속성을 `17-main.js` 클릭 이벤트의 선택자 목록에도 넣어 주세요.
 

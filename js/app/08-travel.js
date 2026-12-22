@@ -117,8 +117,6 @@ const TSN = {
   afternoon: '오후(12–18시)',
   evening: '저녁(18–24시)'
 };
-const AGODA = { 도쿄: 5085, 방콕: 9395 };
-const TRIPC = { 도쿄: 228, 방콕: 359, 발리: 723, 뉴욕: 633, 파리: 192, 하노이: 286, 상하이: 2 };
 const enc = encodeURIComponent,
   ymd = d => d.replace(/-/g, ''),
   yy = d => d.slice(2).replace(/-/g, '');
@@ -210,11 +208,9 @@ function hlinks(t, s) {
       '아고다',
       ag
         ? `https://www.agoda.com/ko-kr/search?city=${ag}&checkIn=${s.from}&checkOut=${s.to}&los=${n}&rooms=${h.rooms}&adults=${h.adult}&children=${h.child}${ages.length ? '&childAges=' + ages.join(',') : ''}&locale=ko-kr&currency=KRW`
-        : en
-          ? `https://www.agoda.com/ko-kr/search?textToSearch=${enc(en)}&checkIn=${s.from}&checkOut=${s.to}&los=${n}&rooms=${h.rooms}&adults=${h.adult}&children=${h.child}&locale=ko-kr&currency=KRW`
-          : 'https://www.agoda.com/ko-kr/',
-      ag || en ? '' : '이 도시는 아고다에서 직접 검색해 주세요',
-      ag || en ? 1 : 0
+        : 'https://www.agoda.com/ko-kr/',
+      ag ? '' : '이 도시는 아고다에서 직접 검색해 주세요',
+      ag ? 1 : 0
     ],
     [
       '트립닷컴',

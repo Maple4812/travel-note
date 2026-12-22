@@ -13,6 +13,12 @@
 | `migrations/20261218064052_public_view.sql` | 로그인 없이 보는 공개 보기 링크 (public_token, set_public_link, public_trip, 공개 여행 사진 읽기) | ✅ 2026-12-18 (커넥터, 기록됨) |
 | `migrations/20261222055918_trip_messages.sql` | 여행 채팅·노트 표 (trip_messages), 권한(볼 수 있는 사람은 읽기·쓰기, 내 것만 지우기), 실시간 알림 | ✅ 2026-12-22 (커넥터, 기록됨) |
 
+## Edge Function
+
+| 함수 | 하는 일 | 상태 |
+|---|---|---|
+| `functions/weather` | 노르웨이 기상청(MET Norway) 예보 중계. 기상청은 요청에 앱 이름(User-Agent)을 요구하는데 브라우저는 그걸 못 바꿔서, 이 함수가 대신 받아 와요. 로그인 없이 부를 수 있어요(`verify_jwt = false`). | ✅ 2026-12-22 배포 (커넥터, verify_jwt 꺼짐) |
+
 ## 규칙
 
 1. **이미 적용된 파일은 고치지 않아요.** 바꿀 게 생기면 새 마이그레이션 파일을 추가해요.

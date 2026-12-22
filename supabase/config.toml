@@ -14,3 +14,7 @@ schemas = ["public"]
 
 [db]
 major_version = 17
+
+# 날씨 중계 함수: 로그인 없이 부를 수 있어요 (공개 날씨 데이터)
+[functions.weather]
+verify_jwt = false

@@ -106,97 +106,125 @@ function fxLive(c, r) {
   }
   return hit || null;
 }
-/* 실제 날씨 (Open-Meteo, GitHub 버전에서만) — 16일 이내는 예보, 지난 날짜는 기록, 그 밖은 평년 기후로 추정 */
+/* 실제 날씨 (노르웨이 기상청 MET Norway, GitHub 버전에서만) — 열흘 안쪽은 예보, 그 밖은 평년 기후로 추정.
+   기상청은 요청에 앱 이름을 밝혀야 해서, Supabase의 중계 함수(supabase/functions/weather)를 거쳐 받아요. */
 const LIVE = LOGIN || !!(window.TN_CONFIG && TN_CONFIG.live);
-const WXK = 'tripnote-wx-v1',
+const WXK = 'tripnote-wx-v2',
   WXC = lsGet(WXK, {}),
   WXQ = new Map(),
   WXF = {},
   WXI = new Set();
 let WXT = 0;
-const wxCode = c =>
-  c == null
-    ? 'cloud'
-    : c <= 1
-      ? 'sun'
-      : c <= 48
-        ? 'cloud'
-        : (c >= 71 && c <= 77) || c === 85 || c === 86
-          ? 'snow'
-          : 'rain';
-const wxKind = d => {
-  const n = diff(TODAY, d);
-  return n > 15 ? '' : n >= -30 ? 'f' : 'a';
+const WX_DAYS = 9;
+const wxUrl = () => {
+  const u = (window.TN_CONFIG && TN_CONFIG.supabaseUrl) || '';
+  return u ? u.replace(/\/$/, '') + '/functions/v1/weather' : '';
 };
+/* 기상청 날씨 코드(symbol_code) → 앱의 네 가지 날씨 */
+const metK = s =>
+  !s
+    ? ''
+    : /snow|sleet/.test(s)
+      ? 'snow'
+      : /rain|thunder/.test(s)
+        ? 'rain'
+        : /cloud|fog/.test(s) && !/fair|partly/.test(s)
+          ? 'cloud'
+          : /partlycloudy/.test(s)
+            ? 'cloud'
+            : 'sun';
 function wxLive(st, d) {
-  if (!LIVE) return null;
+  if (!LIVE || !wxUrl()) return null;
   const c = ci(st);
   if (c.lat == null) return null;
-  const kind = wxKind(d);
-  if (!kind) return null;
+  const n = diff(TODAY, d);
+  if (n < 0 || n > WX_DAYS) return null;
   const loc = c.lat.toFixed(2) + ',' + c.lon.toFixed(2),
-    hit = WXC[loc + '|' + d];
-  if (hit && (hit.s === 'a' || Date.now() - hit.t < 3 * 36e5)) return hit;
-  const g = loc + '|' + kind;
+    tz = tzOf(st),
+    hit = WXC[loc + '|' + tz + '|' + d],
+    fresh = WXC[loc + '|' + tz + '|t'] > Date.now() - 2 * 36e5;
+  if (hit && fresh) return hit;
+  const g = loc + '|' + tz;
   if (!WXI.has(g) && !(WXF[g] > Date.now())) {
-    if (!WXQ.has(g)) WXQ.set(g, new Set());
-    WXQ.get(g).add(d);
+    WXQ.set(g, 1);
     clearTimeout(WXT);
     WXT = setTimeout(wxFlush, 30);
   }
   return hit || null;
 }
+/* 받은 시간별 예보를 현지 날짜로 묶어 하루 최고·최저 기온, 날씨, 강수량을 만들어요 */
+function wxDaily(series, tz) {
+  const fmt = new Intl.DateTimeFormat('en-CA', {
+      timeZone: tz,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      hourCycle: 'h23'
+    }),
+    D = {};
+  for (const [ms, temp, sym, mm] of series) {
+    const p = Object.fromEntries(fmt.formatToParts(new Date(ms)).map(x => [x.type, x.value])),
+      day = `${p.year}-${p.month}-${p.day}`,
+      hr = +p.hour;
+    const o =
+      D[day] ||
+      (D[day] = {
+        hi: -99,
+        lo: 99,
+        n: 0,
+        mm: 0,
+        mmKnown: false,
+        k: { sun: 0, cloud: 0, rain: 0, snow: 0 }
+      });
+    if (temp != null) {
+      o.hi = Math.max(o.hi, temp);
+      o.lo = Math.min(o.lo, temp);
+      o.n++;
+    }
+    if (mm != null) {
+      o.mm += mm;
+      o.mmKnown = true;
+    }
+    const k = metK(sym);
+    if (k) o.k[k] += hr >= 7 && hr <= 20 ? 2 : 1;
+  }
+  const out = {};
+  for (const [day, o] of Object.entries(D)) {
+    if (o.n < 3) continue;
+    const K = o.k;
+    const k =
+      K.snow >= 2 ? 'snow' : K.rain >= 3 || o.mm >= 2 ? 'rain' : K.cloud > K.sun ? 'cloud' : 'sun';
+    out[day] = {
+      hi: Math.round(o.hi),
+      lo: Math.round(o.lo),
+      k,
+      mm: o.mmKnown ? Math.round(o.mm * 10) / 10 : null,
+      s: 'f'
+    };
+  }
+  return out;
+}
 async function wxFlush() {
-  const jobs = [...WXQ];
+  const jobs = [...WXQ.keys()];
   WXQ.clear();
   let got = false;
   await Promise.all(
-    jobs.map(async ([g, ds]) => {
-      const [loc, kind] = g.split('|'),
-        [la, lo] = loc.split(','),
-        dl = [...ds].sort();
+    jobs.map(async g => {
+      const [loc, tz] = g.split('|'),
+        [la, lo] = loc.split(',');
       WXI.add(g);
-      const base =
-        kind === 'f'
-          ? 'https://api.open-meteo.com/v1/forecast'
-          : 'https://archive-api.open-meteo.com/v1/archive';
-      const v =
-        kind === 'f'
-          ? 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max'
-          : 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum';
       try {
-        const r = await fetch(
-          `${base}?latitude=${la}&longitude=${lo}&daily=${v}&timezone=auto&start_date=${dl[0]}&end_date=${dl.at(-1)}`
-        );
+        const r = await fetch(`${wxUrl()}?lat=${la}&lon=${lo}`);
         if (!r.ok) throw 0;
-        const j = await r.json(),
-          D_ = j.daily || {};
-        (D_.time || []).forEach((day, i) => {
-          const hi = D_.temperature_2m_max?.[i],
-            lo2 = D_.temperature_2m_min?.[i];
-          if (hi == null || lo2 == null) return;
-          const k = wxCode(D_.weather_code?.[i]),
-            pp = D_.precipitation_probability_max?.[i],
-            ps = D_.precipitation_sum?.[i];
-          WXC[loc + '|' + day] = {
-            hi: Math.round(hi),
-            lo: Math.round(lo2),
-            k,
-            pop:
-              pp != null
-                ? Math.round(pp)
-                : ps != null
-                  ? ps >= 1
-                    ? 100
-                    : 0
-                  : k === 'rain' || k === 'snow'
-                    ? 60
-                    : 10,
-            s: kind,
-            t: Date.now()
-          };
-          got = true;
+        const j = await r.json();
+        const days = wxDaily(j.series || [], tz);
+        Object.keys(WXC).forEach(k => {
+          if (k.startsWith(g + '|')) delete WXC[k];
         });
+        for (const [day, v] of Object.entries(days)) WXC[g + '|' + day] = v;
+        WXC[g + '|t'] = Date.now();
+        got = true;
       } catch (e) {
         WXF[g] = Date.now() + 10 * 6e4;
       }
@@ -205,10 +233,15 @@ async function wxFlush() {
   );
   if (got) {
     const ks = Object.keys(WXC);
-    if (ks.length > 600)
-      ks.sort((a, b) => WXC[a].t - WXC[b].t)
-        .slice(0, ks.length - 600)
-        .forEach(k => delete WXC[k]);
+    if (ks.length > 800)
+      Object.keys(WXC).forEach(k => {
+        if (k.endsWith('|t') && WXC[k] < Date.now() - 864e5) {
+          const g = k.slice(0, -2);
+          Object.keys(WXC).forEach(x => {
+            if (x.startsWith(g + '|')) delete WXC[x];
+          });
+        }
+      });
     lsSet(WXK, WXC);
     liveRender();
   }
@@ -239,7 +272,7 @@ function liveRender() {
 }
 function wx(st, d) {
   const L = wxLive(st, d);
-  if (L) return { hi: L.hi, lo: L.lo, k: L.k, pop: L.pop, src: L.s };
+  if (L) return { hi: L.hi, lo: L.lo, k: L.k, mm: L.mm, src: 'f' };
   const c = ci(st),
     m = pd(d).getMonth(),
     r = rng(st.c + d);
@@ -264,7 +297,7 @@ const ico = k =>
       ? '<svg width="24" height="24" viewBox="0 0 24 24"><circle cx="12" cy="12" r="5" fill="#f5a623"/><g stroke="#f5a623" stroke-width="2" stroke-linecap="round"><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.4 1.4M17.6 17.6 19 19M5 19l1.4-1.4M17.6 6.4 19 5"/></g></svg>'
       : `<svg width="24" height="24" viewBox="0 0 24 24"><path d="M7 17a4 4 0 0 1 0-8 5 5 0 0 1 9.6-1.2A3.6 3.6 0 0 1 17.5 17z" fill="#a9b1bd"/>${k === 'rain' ? '<g stroke="#3b8fd9" stroke-width="2" stroke-linecap="round"><path d="M9 19l-1 3M13 19l-1 3M17 19l-1 3"/></g>' : ''}</svg>`;
 const WXN = { sun: '맑음', cloud: '구름', rain: '비', snow: '눈' };
-const WXS = { f: '예보', a: '기록', e: '평년' };
+const WXS = { f: '예보', e: '평년' };
 const FXR_RANGE = [
   ...(LIVE ? [] : [['1d', '1일', 48, 30]]),
   ['1w', '1주', 56, 180],

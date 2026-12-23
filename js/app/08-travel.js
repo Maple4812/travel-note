@@ -193,7 +193,7 @@ function hlinks(t, s) {
   const h = hpOf(t),
     n = Math.max(1, diff(s.from, s.to)),
     en = EN[s.c],
-    q = en || `${s.c} ${ci(s).co}`,
+    q = en ? (COEN[s.co] ? `${en}, ${COEN[s.co]}` : en) : s.c,
     ages = h.ages.slice(0, h.child),
     ag = AGODA[s.c],
     tr = TRIPC[s.c];

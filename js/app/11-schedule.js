@@ -598,7 +598,7 @@ onClick(49, function clickSchedule2(e, b, d, t) {
   return NEXT;
 });
 
-onClick(71, function clickSchedule3(e, b, d, t) {
+onClick(72, function clickSchedule3(e, b, d, t) {
   if (d.hide) {
     S.hide.has(d.hide) ? S.hide.delete(d.hide) : S.hide.add(d.hide);
     return render();
@@ -619,7 +619,7 @@ onClick(71, function clickSchedule3(e, b, d, t) {
   return NEXT;
 });
 
-onClick(84, function clickSchedule4(e, b, d, t) {
+onClick(85, function clickSchedule4(e, b, d, t) {
   if (d.evdur) {
     const ev = t.ev.find(x => x.id === S.ef?.id);
     if (!ev) return;

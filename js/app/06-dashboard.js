@@ -173,6 +173,33 @@ function saveCardOrd(keys) {
   D.set.cardOrd = full;
   save();
 }
+/* 대시보드 일정표 카드: 오늘·내일(여행 전에는 첫날·둘째 날)을 나란히 */
+function schedCard(t) {
+  const n = nowInfo(t),
+    days = span(t.start, t.end),
+    inT = n.d >= t.start && n.d <= t.end,
+    pre = n.d < t.start;
+  const d0 = inT ? n.d : t.start,
+    d1 = days[days.indexOf(d0) + 1],
+    lab = inT ? ['오늘', '내일'] : pre ? ['첫날', '둘째 날'] : ['1일차', '2일차'];
+  const col = (d, l, today) => {
+    if (!d)
+      return `<div class="sdc end"><div class="sdh"><b>${l}</b></div><p class="sde">${ic('flag', 18)}여행 마지막 날이에요</p></div>`;
+    const es = t.ev.filter(e => e.d === d).sort((a, b) => tm(a.s) - tm(b.s)),
+      nx = today ? es.find(e => tm(e.s) > n.m) : null,
+      show = es.slice(0, 6);
+    const row = e => {
+      const s = tm(e.s),
+        en = tm(e.e),
+        st = today ? (en <= n.m ? 'past' : s <= n.m ? 'now' : e === nx ? 'next' : '') : '';
+      const sc = st ? 's-' + st : '';
+      return `<li><button type="button" class="sdi ${sc}" data-ev="${e.id}" style="--c:${catOf(t, e.cat).c}"><span class="sdt">${e.s}<small>${e.e}</small></span><span class="sdb"><b>${esc(e.title)}</b><small>${[e.loc && !isU(e.loc) ? esc(e.loc) : '', durTxt(en - s)].filter(Boolean).join(' · ')}</small></span>${st === 'now' ? '<span class="chip t">진행 중</span>' : st === 'next' ? `<span class="chip">${until(s - n.m)} 뒤</span>` : ''}</button></li>`;
+    };
+    return `<div class="sdc${today ? ' today' : ''}"><div class="sdh"><b>${l}</b><span>${mdw(d)} · ${esc(stopOn(t, d).c)}</span><span class="sp"></span><span class="chip">${es.length}개</span></div>
+  ${es.length ? `<ol class="sdl">${show.map(row).join('')}</ol>${es.length > show.length ? `<button type="button" class="sdm" data-calday="${d}">+${es.length - show.length}개 더 보기</button>` : ''}` : `<div class="sde">${ic('cal', 18)}<span>아직 일정이 없어요</span><button type="button" class="btn sm" data-calday="${d}">${ic('plus', 14)}일정 넣기</button></div>`}</div>`;
+  };
+  return `<div class="sub">${pre ? `D-${diff(n.d, t.start)} · ` : ''}전체 ${t.ev.length}개 일정 · ${days.length}일</div><div class="sdg">${col(d0, lab[0], inT)}${col(d1, lab[1], false)}</div>`;
+}
 function cards(t, keys, off) {
   const done = t.status === 'done',
     days = span(t.start, t.end),
@@ -206,24 +233,7 @@ function cards(t, keys, off) {
         return `<div><span>${esc(s.c)}</span><span class="${nm.length ? '' : 'mut'}" style="text-align:right">${nm.length ? esc(nm.join(' → ')) : diff(s.from, s.to) < 1 ? '당일 이동' : '예약 전'}</span></div>`;
       })
       .join('')}</div>`,
-    sched: (() => {
-      const d =
-        days.find(x => x >= TODAY && t.ev.some(e => e.d === x)) ||
-        days.find(x => t.ev.some(e => e.d === x)) ||
-        t.start;
-      const it = t.ev.filter(e => e.d === d).sort((a, b) => tm(a.s) - tm(b.s));
-      return `<div class="sub">${mdw(d)} · ${esc(stopOn(t, d).c)} · 전체 ${t.ev.length}개 일정</div>${
-        it.length
-          ? `<div class="mini">${it
-              .slice(0, 5)
-              .map(
-                e =>
-                  `<div><i class="dot" style="background:${catOf(t, e.cat).c}"></i><span>${e.s}</span><span>${esc(e.title)}</span></div>`
-              )
-              .join('')}</div>`
-          : '<p class="empty">아직 일정이 없어요. 눌러서 추가하세요.</p>'
-      }`;
-    })(),
+    sched: schedCard(t),
     budget: `<div class="big num">${won(totK(t))}</div><div class="sub">${okM(t).length > 1 ? `1인당 ${won(totK(t) / okM(t).length)} · ${t.exp.length}건 · 정산 ${xfers(t).length}건 남음` : `${t.exp.length}건 · 혼자 쓴 내역`}</div>`,
     spots: (() => {
       const L = t.stops.filter(s => SPOT[s.c]);
@@ -232,7 +242,7 @@ function cards(t, keys, off) {
         ? `<div class="big num">${L.reduce((a, s) => a + SPOT[s.c].length, 0)}<span style="font-size:16px;font-weight:600">곳</span></div><div class="sub">${L.map(s => esc(s.c)).join('·')} 대표 관광지${n ? ` · ${n}곳 일정에 넣음` : ''}</div>`
         : '<p class="empty">이 도시는 아직 정리된 관광지가 없어요. 구글 지도로 찾아볼 수 있어요.</p>';
     })(),
-    food: `<div class="sub">${esc(t.stops.map(s => s.c).join('·'))} 식당은 서버 연결 후 평점·영업시간과 함께 보여 드릴 예정이에요. 지금은 구글 지도로 연결돼요.</div>`,
+    food: `<div class="sub">${esc(t.stops.map(s => s.c).join('·'))} ${window.TN_AUTH ? '식당을 구글 지도 평점·영업 여부와 함께 찾아볼 수 있어요. 눌러서 근처·종류·가격대로 골라 보세요.' : '식당은 서버 연결 후 평점·영업시간과 함께 보여 드릴 예정이에요. 지금은 구글 지도로 연결돼요.'}</div>`,
     docs: `<div class="big num">${t.docN || 0}<span style="font-size:16px;font-weight:600">개</span></div><div class="sub">여권 사본·e티켓·바우처를 이 기기에만 보관해요</div>`,
     pack: (() => {
       const n = t.pack.filter(p => p.d).length;
@@ -254,7 +264,7 @@ function cards(t, keys, off) {
     .filter(x => !keys || keys.includes(x[0]))
     .map(
       ([k, l, i], n) =>
-        `<div class="card ${k === 'sched' || k === 'review' ? 'w2' : ''} ${S.lay ? 'edit' : ''}" style="--i:${n + (off || 0)}" data-sec="${k}" data-ck="${k}" role="button" tabindex="0">${S.lay ? `<span class="grip" aria-hidden="true">⋮⋮</span>` : ''}<div class="ch"><span class="ic">${ic(i)}</span>${l}${S.lay ? '' : `<span class="cb"><button type="button" class="cbt ${F.has(k) ? 'on' : ''}" data-fav="${k}" title="${F.has(k) ? '즐겨찾기 해제' : '즐겨찾기'}" aria-label="${l} ${F.has(k) ? '즐겨찾기 해제' : '즐겨찾기'}" aria-pressed="${F.has(k)}">${ic('star', 15)}</button><button type="button" class="cbt" data-fold="${k}" title="접기" aria-label="${l} 접기"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 14l6-6 6 6"/></svg></button></span>`}<span class="go">${ic('arr', 16)}</span></div>${sum[k]}</div>`
+        `<div class="card ${k === 'sched' ? 'wf' : ''} ${S.lay ? 'edit' : ''}" style="--i:${n + (off || 0)}" data-sec="${k}" data-ck="${k}" role="button" tabindex="0">${S.lay ? `<span class="grip" aria-hidden="true">⋮⋮</span>` : ''}<div class="ch"><span class="ic">${ic(i)}</span>${l}${S.lay ? '' : `<span class="cb"><button type="button" class="cbt ${F.has(k) ? 'on' : ''}" data-fav="${k}" title="${F.has(k) ? '즐겨찾기 해제' : '즐겨찾기'}" aria-label="${l} ${F.has(k) ? '즐겨찾기 해제' : '즐겨찾기'}" aria-pressed="${F.has(k)}">${ic('star', 15)}</button><button type="button" class="cbt" data-fold="${k}" title="접기" aria-label="${l} 접기"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 14l6-6 6 6"/></svg></button></span>`}<span class="go">${ic('arr', 16)}</span></div>${sum[k]}</div>`
     )
     .join('');
 }

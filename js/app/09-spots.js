@@ -362,6 +362,31 @@ const FTY = [
   '카페·디저트',
   '술집'
 ];
+/* 타베로그(한국어판) 지역별 검색: 도시 → 현(都道府県) 주소, 종류 → 검색어 */
+const TABE = {
+  도쿄: 'tokyo',
+  오사카: 'osaka',
+  교토: 'kyoto',
+  후쿠오카: 'fukuoka',
+  삿포로: 'hokkaido',
+  오키나와: 'okinawa',
+  나고야: 'aichi',
+  요코하마: 'kanagawa',
+  나라: 'nara',
+  고베: 'hyogo',
+  하코네: 'kanagawa',
+  가나자와: 'ishikawa'
+};
+const TABEW = {
+  '면 요리': '라멘',
+  해산물: '해산물',
+  '고기·바비큐': '야키니쿠',
+  '길거리 음식': '타코야키',
+  '카페·디저트': '카페',
+  술집: '이자카야'
+};
+const tabelog = (c, ty) =>
+  `https://tabelog.com/kr/${TABE[c] ? TABE[c] + '/' : ''}rstLst/${TABEW[ty] ? '?sw=' + enc(TABEW[ty]) : ''}`;
 /* 식당: 서버 함수(places)가 Google Places에서 그때그때 받아 와요. 결과는 이 화면의 메모리에만 두고 저장하지 않아요 (Google 약관) */
 const FOODC = {};
 const FKIND = ty => (ty === '카페·디저트' ? 'cafe' : ty === '술집' ? 'bar' : 'restaurant');
@@ -389,9 +414,26 @@ function foodLoad(k, body) {
     })
     .catch(() => done({ st: 'err', msg: '인터넷 연결을 확인해 주세요' }));
 }
+const phURL = tok => {
+  const u = window.TN_CONFIG && TN_CONFIG.supabaseUrl;
+  return u ? `${u}/functions/v1/places?photo=${enc(tok)}&w=480` : '';
+};
+function fphoto(p, i) {
+  const P = p.photos;
+  if (!P) return '';
+  if (!P.length || !phURL(P[0].t))
+    return `<div class="fph none">${ic('fork', 22)}<span>사진 없음</span></div>`;
+  const by = x =>
+    x.a
+      ? x.u
+        ? `<a class="fpby" href="${esc(x.u)}" target="_blank" rel="noopener">${esc(x.a)}</a>`
+        : `<span class="fpby">${esc(x.a)}</span>`
+      : '';
+  return `<div class="fph" data-fi="${i}" data-k="0"><img src="${esc(phURL(P[0].t))}" alt="${esc(p.name)} 사진" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentNode.classList.add('err')">${P.length > 1 ? `<button type="button" class="fpa l" data-fph="-1" aria-label="이전 사진">‹</button><button type="button" class="fpa r" data-fph="1" aria-label="다음 사진">›</button><span class="fpc">1/${P.length}</span>` : ''}<span class="fpcr">${by(P[0])}</span></div>`;
+}
 function foodCard(p, i, c0) {
   const km = p.lat != null && c0 ? dist(c0.lat, c0.lon, p.lat, p.lon) : null;
-  return `<div class="fcd" style="--i:${i}"><div class="fch"><b>${esc(p.name)}</b>${p.type ? `<span>${esc(p.type)}</span>` : ''}</div>
+  return `<div class="fcd${p.photos ? ' hp' : ''}" style="--i:${i}">${fphoto(p, i)}<div class="fch"><b>${esc(p.name)}</b>${p.type ? `<span>${esc(p.type)}</span>` : ''}</div>
  <div class="fcm">${p.rating != null ? `<span class="fst">★ ${p.rating.toFixed(1)}</span><span class="mut">리뷰 ${p.count.toLocaleString()}</span>` : '<span class="mut">평점 없음</span>'}${p.price ? `<span>${'₩'.repeat(Math.min(p.price, 4))}</span>` : ''}${p.open === true ? '<span class="chip t">영업 중</span>' : p.open === false ? '<span class="chip">영업 종료</span>' : ''}${km != null ? `<span class="mut">${km < 1 ? Math.round(km * 1000) + 'm' : km.toFixed(1) + 'km'}</span>` : ''}</div>
  ${p.addr ? `<div class="fca">${esc(p.addr)}</div>` : ''}
  <div class="spb"><a class="btn sm" href="${esc(p.url || gmq(p.name))}" target="_blank" rel="noopener">${ic('pin', 15)}지도에서 보기</a><button class="btn sm ac" data-foadd="${i}">${ic('plus', 15)}일정에 추가</button></div></div>`;
@@ -500,7 +542,7 @@ function foodSec(t) {
   <div class="lb"><span>종류</span><div class="spf" style="margin:0">${FTY.map(x => `<button class="${F.ty === x ? 'on' : ''}" data-fo="ty|${esc(x)}">${esc(x)}</button>`).join('')}</div></div></div>
  <div class="fdl"><div class="dh" style="margin:0 0 8px"><h3 style="margin:0;flex:1">${esc(F.near ? F.near + ' 근처' : s.c)} · ${esc(F.ty === '전체' ? '모든 종류' : F.ty)}</h3><span class="chip">${esc(chip)}</span></div>
   ${list}</div>
- <div class="fdx"><a class="btn ${live ? '' : 'ac'}" href="${gmq(kw)}" target="_blank" rel="noopener">${ic('pin', 16)}구글 지도에서 ‘${esc(kw)}’ 보기</a>${jp ? `<a class="btn" href="https://www.google.com/search?q=${enc('site:tabelog.com ' + s.c + ' ' + (F.ty === '전체' ? '' : F.ty))}" target="_blank" rel="noopener">${ic('srch', 16)}타베로그에서 찾기</a>` : ''}</div>
+ <div class="fdx"><a class="btn ${live ? '' : 'ac'}" href="${gmq(kw)}" target="_blank" rel="noopener">${ic('pin', 16)}구글 지도에서 ‘${esc(kw)}’ 보기</a>${jp ? `<a class="btn" href="${tabelog(s.c, F.ty)}" target="_blank" rel="noopener">${ic('srch', 16)}타베로그에서 찾기</a>` : ''}</div>
  <p class="note">${live ? '영업 여부는 지금 현지 시각 기준이에요. 방문 전에 지도에서 영업시간·휴무를 한 번 더 확인하세요.' : '정렬·가격대·영업 중 필터는 서버 연결 뒤 실제 결과에 적용돼요. 구글 지도 링크에는 지역과 종류만 반영돼요.'}</p>`;
 }
 function spAdd(t, key) {
@@ -592,7 +634,7 @@ onClick(62, function clickSpots(e, b, d, t) {
   return NEXT;
 });
 
-onClick(70, function clickSpots2(e, b, d, t) {
+onClick(71, function clickSpots2(e, b, d, t) {
   if (d.act === 'foodev') {
     const day =
       S.focus && S.focus >= t.start && S.focus <= t.end ? S.focus : span(t.start, t.end)[0];

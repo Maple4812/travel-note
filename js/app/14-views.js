@@ -556,7 +556,7 @@ onClick(51, function clickViews3(e, b, d, t) {
   return NEXT;
 });
 
-onClick(75, function clickViews4(e, b, d, t) {
+onClick(76, function clickViews4(e, b, d, t) {
   if (d.wz) {
     const v = WV || WB();
     return wZoomAt(v[0] + v[2] / 2, v[1] + v[3] / 2, +d.wz > 0 ? 2 : 0.5);
@@ -590,7 +590,7 @@ onClick(75, function clickViews4(e, b, d, t) {
   return NEXT;
 });
 
-onClick(82, function clickViews5(e, b, d, t) {
+onClick(83, function clickViews5(e, b, d, t) {
   if (d.cvmode) {
     if (d.cvmode === 'auto') {
       delete t.coverPic;
@@ -615,7 +615,7 @@ onClick(82, function clickViews5(e, b, d, t) {
   return NEXT;
 });
 
-onClick(92, function clickViews6(e, b, d, t) {
+onClick(93, function clickViews6(e, b, d, t) {
   if (d.accept) {
     const m = t.members.find(x => x.id === d.accept);
     m.st = 'ok';
@@ -627,7 +627,7 @@ onClick(92, function clickViews6(e, b, d, t) {
   return NEXT;
 });
 
-onClick(94, function clickViews7(e, b, d, t) {
+onClick(95, function clickViews7(e, b, d, t) {
   if (d.rmstop) {
     t.stops.splice(+d.rmstop, 1);
     t.stops[0].from = t.start;
@@ -644,7 +644,7 @@ onClick(94, function clickViews7(e, b, d, t) {
   return NEXT;
 });
 
-onClick(100, function clickViews8(e, b, d, t) {
+onClick(101, function clickViews8(e, b, d, t) {
   if (d.unit) {
     D.set.unit = d.unit;
     S.ks = 1;

@@ -7,7 +7,11 @@
 //
 // 사용: POST /functions/v1/places
 //   { q: "라멘 신주쿠", lat, lon, radius?, sort?: "rate"|"rev"|"near", open?: bool, price?: 1|2|3, kind?: "restaurant"|"cafe"|"bar" }
-// 돌려주는 것: { places: [{ id, name, addr, lat, lon, rating, count, price, open, type, url }] }
+// 돌려주는 것: { places: [{ id, name, addr, lat, lon, rating, count, price, open, type, url, photos }] }
+//   photos: [{ t: 사진 열쇠, a: 찍은 사람, u: 그 사람 페이지 }] (최대 4장)
+// 사진: GET /functions/v1/places?photo=<사진 열쇠>&w=480 → 사진 주소로 넘겨줘요.
+//   <img>는 로그인 토큰을 못 보내서, 대신 검색 결과에 6시간짜리 서명을 붙인 열쇠를 줘요.
+//   사진 한 장을 볼 때마다 Google 사진 요청이 1번 쓰여요 (앱은 보이는 사진만 불러요).
 //
 // Google 약관: Places 결과는 저장하지 않아요(이 함수는 아무것도 기억하지 않아요). place id만 저장할 수 있어요.
 // 앱 화면에는 'Google Maps' 출처를 함께 표시해요.
@@ -37,7 +41,8 @@ const FIELDS = [
   'places.priceLevel',
   'places.currentOpeningHours.openNow',
   'places.primaryTypeDisplayName',
-  'places.googleMapsUri'
+  'places.googleMapsUri',
+  'places.photos'
 ].join(',');
 const PRICE: Record<string, number> = {
   PRICE_LEVEL_FREE: 0,
@@ -49,9 +54,46 @@ const PRICE: Record<string, number> = {
 const PRICE_REQ = ['', 'PRICE_LEVEL_INEXPENSIVE', 'PRICE_LEVEL_MODERATE', 'PRICE_LEVEL_EXPENSIVE'];
 const CORS = {
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
   'Access-Control-Allow-Headers': 'authorization, apikey, content-type, x-client-info'
 };
+const enc = new TextEncoder();
+let hmacKey: CryptoKey | null = null;
+const b64u = (b: ArrayBuffer | Uint8Array) =>
+  btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+async function sig(msg: string) {
+  hmacKey ??= await crypto.subtle.importKey('raw', enc.encode('photo:' + KEY), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  return b64u(await crypto.subtle.sign('HMAC', hmacKey, enc.encode(msg))).slice(0, 22);
+}
+async function photoToken(name: string) {
+  const exp = Math.floor(Date.now() / 1000) + 6 * 3600;
+  return `${b64u(enc.encode(name))}.${exp}.${await sig(name + '|' + exp)}`;
+}
+async function photoName(tok: string): Promise<string | null> {
+  const [n, exp, s] = tok.split('.');
+  if (!n || !exp || !s || Number(exp) < Date.now() / 1000) return null;
+  let name = '';
+  try {
+    name = new TextDecoder().decode(Uint8Array.from(atob(n.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0)));
+  } catch {
+    return null;
+  }
+  if (!/^places\/[\w-]+\/photos\/[\w-]+$/.test(name)) return null;
+  return (await sig(name + '|' + exp)) === s ? name : null;
+}
+async function photo(req: Request) {
+  const u = new URL(req.url);
+  const name = await photoName(u.searchParams.get('photo') ?? '');
+  if (!name) return new Response('bad photo', { status: 403, headers: CORS });
+  const w = Math.min(Math.max(Number(u.searchParams.get('w')) || 480, 120), 1200);
+  const r = await fetch(`https://places.googleapis.com/v1/${name}/media?maxWidthPx=${w}&skipHttpRedirect=true`, {
+    headers: { 'X-Goog-Api-Key': KEY }
+  });
+  const j = r.ok ? await r.json().catch(() => null) : null;
+  if (!j?.photoUri) return new Response('no photo', { status: r.status === 429 ? 429 : 404, headers: CORS });
+  return new Response(null, { status: 302, headers: { ...CORS, Location: j.photoUri, 'Cache-Control': 'no-store' } });
+}
+
 const out = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
     status,
@@ -60,8 +102,9 @@ const out = (body: unknown, status = 200) =>
 
 Deno.serve(async req => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
-  if (req.method !== 'POST') return out({ error: 'POST만 돼요' }, 405);
   if (!KEY) return out({ error: '식당 찾기가 아직 설정되지 않았어요' }, 503);
+  if (req.method === 'GET') return photo(req);
+  if (req.method !== 'POST') return out({ error: 'POST만 돼요' }, 405);
   const uid = await userId(req);
   if (!uid) return out({ error: '로그인이 필요해요' }, 401);
   const day = new Date().toISOString().slice(0, 10);
@@ -105,7 +148,7 @@ Deno.serve(async req => {
     return out({ error: r.status === 429 ? '오늘 식당 찾기 사용량을 다 썼어요' : '식당을 찾지 못했어요', g: r.status }, 502);
   }
   const j = await r.json();
-  const places = (j.places ?? []).map((x: any) => ({
+  const places = await Promise.all((j.places ?? []).map(async (x: any) => ({
     id: x.id,
     name: x.displayName?.text ?? '',
     addr: x.formattedAddress ?? '',
@@ -116,7 +159,14 @@ Deno.serve(async req => {
     price: x.priceLevel in PRICE ? PRICE[x.priceLevel] : null,
     open: x.currentOpeningHours?.openNow ?? null,
     type: x.primaryTypeDisplayName?.text ?? '',
-    url: x.googleMapsUri ?? ''
-  }));
+    url: x.googleMapsUri ?? '',
+    photos: await Promise.all(
+      (x.photos ?? []).slice(0, 4).map(async (ph: any) => ({
+        t: await photoToken(ph.name),
+        a: ph.authorAttributions?.[0]?.displayName ?? '',
+        u: ph.authorAttributions?.[0]?.uri ?? ''
+      }))
+    )
+  })));
   return out({ places });
 });

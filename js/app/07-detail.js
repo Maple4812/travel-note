@@ -161,7 +161,7 @@ onClick(60, function clickDetail(e, b, d, t) {
   return NEXT;
 });
 
-onClick(95, function clickDetail2(e, b, d, t) {
+onClick(97, function clickDetail2(e, b, d, t) {
   if (d.dj) {
     if (!d.ok)
       return modal(

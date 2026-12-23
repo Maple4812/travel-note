@@ -34,7 +34,7 @@ travel-note/
 ├── js/
 │   ├── data.js     # 나라·도시·공항·시간대·추천 장소 같은 정적 데이터
 │   ├── config.js   # Supabase 주소와 Publishable key (비어 있으면 로그인 없이 동작)
-│   ├── partners.js # 제휴 번호 (아고다 CID, 트립닷컴 Allianceid·SID). 비어 있으면 그 버튼은 '준비 중'
+│   ├── partners.js # 제휴 번호 (아고다 CID, 트립닷컴 Allianceid·SID). 비어 있으면 일반 링크로 열려요
 │   ├── app/        # 앱 화면과 동작 (번호 순서대로 불러와요)
 │   │   ├── 01-util.js       # 공통 도구: 날짜·숫자·아이콘·토스트·모달, 클릭 처리 등록(onClick)
 │   │   ├── 02-places.js     # 나라·도시 정보, 통화·금액, 시간대
@@ -61,6 +61,7 @@ travel-note/
     ├── README.md   # 마이그레이션 규칙과 적용 기록
     ├── config.toml # Supabase CLI 설정 (나중에 CLI를 쓸 때)
     ├── functions/weather/ # 날씨 중계 함수 (기상청에 앱 이름을 붙여 대신 받아요)
+    ├── functions/places/  # 식당 찾기 중계 함수 (Google Places, 키는 Supabase 비밀 값에만)
     └── migrations/ # 데이터베이스 변경 기록 (날짜 순서로 적용)
 ```
 

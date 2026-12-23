@@ -362,6 +362,40 @@ const FTY = [
   '카페·디저트',
   '술집'
 ];
+/* 식당: 서버 함수(places)가 Google Places에서 그때그때 받아 와요. 결과는 이 화면의 메모리에만 두고 저장하지 않아요 (Google 약관) */
+const FOODC = {};
+const FKIND = ty => (ty === '카페·디저트' ? 'cafe' : ty === '술집' ? 'bar' : 'restaurant');
+function foodLoad(k, body) {
+  const A = window.TN_AUTH;
+  FOODC[k] = { st: 'load' };
+  const done = v => {
+    FOODC[k] = v;
+    if (S.view === 'trip') {
+      S.ks = 1;
+      render();
+    }
+  };
+  A.client.functions
+    .invoke('places', { body })
+    .then(async r => {
+      if (r.error) {
+        let m = '식당 정보를 불러오지 못했어요';
+        try {
+          const j = await r.error.context.json();
+          if (j && j.error) m = j.error;
+        } catch (e) {}
+        done({ st: 'err', msg: m });
+      } else done({ st: 'ok', list: (r.data && r.data.places) || [] });
+    })
+    .catch(() => done({ st: 'err', msg: '인터넷 연결을 확인해 주세요' }));
+}
+function foodCard(p, i, c0) {
+  const km = p.lat != null && c0 ? dist(c0.lat, c0.lon, p.lat, p.lon) : null;
+  return `<div class="fcd" style="--i:${i}"><div class="fch"><b>${esc(p.name)}</b>${p.type ? `<span>${esc(p.type)}</span>` : ''}</div>
+ <div class="fcm">${p.rating != null ? `<span class="fst">★ ${p.rating.toFixed(1)}</span><span class="mut">리뷰 ${p.count.toLocaleString()}</span>` : '<span class="mut">평점 없음</span>'}${p.price ? `<span>${'₩'.repeat(Math.min(p.price, 4))}</span>` : ''}${p.open === true ? '<span class="chip t">영업 중</span>' : p.open === false ? '<span class="chip">영업 종료</span>' : ''}${km != null ? `<span class="mut">${km < 1 ? Math.round(km * 1000) + 'm' : km.toFixed(1) + 'km'}</span>` : ''}</div>
+ ${p.addr ? `<div class="fca">${esc(p.addr)}</div>` : ''}
+ <div class="spb"><a class="btn sm" href="${esc(p.url || gmq(p.name))}" target="_blank" rel="noopener">${ic('pin', 15)}지도에서 보기</a><button class="btn sm ac" data-foadd="${i}">${ic('plus', 15)}일정에 추가</button></div></div>`;
+}
 function foodSec(t) {
   const F = S.fo || (S.fo = { base: '', sort: 'rate', ty: '전체', pr: '', open: 0 });
   const st = t.stops;
@@ -384,8 +418,66 @@ function foodSec(t) {
   if (F.near && !locs.includes(F.near)) F.near = '';
   const kw = (F.ty === '전체' ? '맛집' : F.ty) + ' ' + (F.near ? F.near + ' ' : '') + s.c;
   const jp = s.co === 'JP';
+  const A = window.TN_AUTH,
+    live = !!(A && A.client),
+    c0 = ci(s);
+  let list = '',
+    chip = '서버 연결 후 표시';
+  S.foList = null;
+  const sk = `<div class="fdg">${[0, 1, 2, 3, 4, 5].map(i => `<div class="fsk" style="--i:${i}"><i class="ph"></i><div><i class="ln" style="width:62%"></i><i class="ln" style="width:40%"></i><i class="ln s" style="width:78%"></i></div></div>`).join('')}</div>`;
+  if (!live) list = sk;
+  else if (!S.user) {
+    chip = '로그인 필요';
+    list = `<div class="spnone">${ic('user', 22)}<b>로그인하면 실제 식당이 나와요</b></div>`;
+  } else {
+    const k = [
+      s.co,
+      s.c,
+      F.near || '',
+      F.ty,
+      F.pr || '',
+      F.open ? 1 : 0,
+      F.sort === 'near' ? 'n' : ''
+    ].join('|');
+    let c = FOODC[k];
+    if (!c) {
+      const q =
+        (F.ty === '전체' ? '맛집' : F.ty.replace('·', ' ')) +
+        ' ' +
+        (F.near ? F.near + ' 근처 ' : '') +
+        s.c;
+      foodLoad(k, {
+        q,
+        lat: c0.lat,
+        lon: c0.lon,
+        radius: F.near ? 3000 : 8000,
+        sort: F.sort,
+        open: !!F.open,
+        price: +F.pr || 0,
+        kind: FKIND(F.ty)
+      });
+      c = FOODC[k];
+    }
+    if (c.st === 'load') {
+      chip = '불러오는 중…';
+      list = sk;
+    } else if (c.st === 'err') {
+      chip = '오류';
+      list = `<div class="spnone">${ic('fork', 22)}<b>${esc(c.msg)}</b><button class="btn sm" data-act="foodre">다시 시도</button></div>`;
+    } else {
+      const L = c.list.slice();
+      if (F.sort === 'rate')
+        L.sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0) || b.count - a.count);
+      else if (F.sort === 'rev') L.sort((a, b) => b.count - a.count);
+      S.foList = L;
+      chip = `${L.length}곳`;
+      list = L.length
+        ? `<div class="fdg">${L.map((p, i) => foodCard(p, i, F.near ? null : c0)).join('')}</div><p class="gattr" aria-label="Google Maps">Google Maps</p>`
+        : `<div class="spnone">${ic('fork', 22)}<b>조건에 맞는 곳을 찾지 못했어요</b><span class="mut">가격대나 영업 중 조건을 풀어 보세요</span></div>`;
+    }
+  }
   return `<div class="dh"><h2>식당</h2><button class="btn sm" data-act="foodev">${ic('plus', 16)}식사 일정 직접 추가</button></div>
- <div class="fdb">${ic('fork', 18)}<span><b>식당 정보는 준비 중이에요.</b> 서버를 연결하면 구글 평점·리뷰 수·영업시간이 있는 실제 식당이 이 자리에 나와요. 지금은 아래 조건으로 구글 지도를 열어 볼 수 있어요.</span></div>
+ <div class="fdb">${ic('fork', 18)}<span>${live ? `<b>구글 지도의 식당 정보를 그때그때 불러와요.</b> 평점·리뷰 수·영업 여부는 저장하지 않고 볼 때마다 새로 받아요.` : `<b>식당 정보는 준비 중이에요.</b> 서버를 연결하면 구글 평점·리뷰 수·영업시간이 있는 실제 식당이 이 자리에 나와요. 지금은 아래 조건으로 구글 지도를 열어 볼 수 있어요.`}</span></div>
  <div class="fdf"><div class="lb"><span>어느 근처에서 찾을까요?</span><div class="spcity" style="margin:0">${st.map(x => `<button class="${x.c === s.c ? 'on' : ''}" data-fo="base|${esc(x.c)}">${esc(x.c)}</button>`).join('')}</div>${locs.length ? `<div class="spf" style="margin:8px 0 0"><button class="${F.near ? '' : 'on'}" data-fo="near|">도시 전체</button>${locs.map(l => `<button class="${F.near === l ? 'on' : ''}" data-fo="near|${esc(l)}">${ic('pin', 12)}${esc(l)} 근처</button>`).join('')}</div>` : ''}</div>
   <div class="fdr"><div class="lb"><span>정렬</span><div class="seg">${[
     ['rate', '평점순'],
@@ -406,10 +498,10 @@ function foodSec(t) {
     .join('')}</div></div>
   <label class="fdo"><input type="checkbox" data-fo="open|" ${F.open ? 'checked' : ''}>지금 영업 중인 곳만</label></div>
   <div class="lb"><span>종류</span><div class="spf" style="margin:0">${FTY.map(x => `<button class="${F.ty === x ? 'on' : ''}" data-fo="ty|${esc(x)}">${esc(x)}</button>`).join('')}</div></div></div>
- <div class="fdl"><div class="dh" style="margin:0 0 8px"><h3 style="margin:0;flex:1">${esc(F.near ? F.near + ' 근처' : s.c)} · ${esc(F.ty === '전체' ? '모든 종류' : F.ty)}</h3><span class="chip">서버 연결 후 표시</span></div>
-  <div class="fdg">${[0, 1, 2, 3, 4, 5].map(i => `<div class="fsk" style="--i:${i}"><i class="ph"></i><div><i class="ln" style="width:62%"></i><i class="ln" style="width:40%"></i><i class="ln s" style="width:78%"></i></div></div>`).join('')}</div></div>
- <div class="fdx"><a class="btn ac" href="${gmq(kw)}" target="_blank" rel="noopener">${ic('pin', 16)}구글 지도에서 ‘${esc(kw)}’ 보기</a>${jp ? `<a class="btn" href="https://www.google.com/search?q=${enc('site:tabelog.com ' + s.c + ' ' + (F.ty === '전체' ? '' : F.ty))}" target="_blank" rel="noopener">${ic('srch', 16)}타베로그에서 찾기</a>` : ''}</div>
- <p class="note">정렬·가격대·영업 중 필터는 서버 연결 뒤 실제 결과에 적용돼요. 구글 지도 링크에는 지역과 종류만 반영돼요.</p>`;
+ <div class="fdl"><div class="dh" style="margin:0 0 8px"><h3 style="margin:0;flex:1">${esc(F.near ? F.near + ' 근처' : s.c)} · ${esc(F.ty === '전체' ? '모든 종류' : F.ty)}</h3><span class="chip">${esc(chip)}</span></div>
+  ${list}</div>
+ <div class="fdx"><a class="btn ${live ? '' : 'ac'}" href="${gmq(kw)}" target="_blank" rel="noopener">${ic('pin', 16)}구글 지도에서 ‘${esc(kw)}’ 보기</a>${jp ? `<a class="btn" href="https://www.google.com/search?q=${enc('site:tabelog.com ' + s.c + ' ' + (F.ty === '전체' ? '' : F.ty))}" target="_blank" rel="noopener">${ic('srch', 16)}타베로그에서 찾기</a>` : ''}</div>
+ <p class="note">${live ? '영업 여부는 지금 현지 시각 기준이에요. 방문 전에 지도에서 영업시간·휴무를 한 번 더 확인하세요.' : '정렬·가격대·영업 중 필터는 서버 연결 뒤 실제 결과에 적용돼요. 구글 지도 링크에는 지역과 종류만 반영돼요.'}</p>`;
 }
 function spAdd(t, key) {
   const [c] = key.split('#');
@@ -497,6 +589,10 @@ onClick(62, function clickSpots(e, b, d, t) {
     S.ks = 1;
     return render();
   }
+  return NEXT;
+});
+
+onClick(70, function clickSpots2(e, b, d, t) {
   if (d.act === 'foodev') {
     const day =
       S.focus && S.focus >= t.start && S.focus <= t.end ? S.focus : span(t.start, t.end)[0];

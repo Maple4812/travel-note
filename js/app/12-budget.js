@@ -122,7 +122,7 @@ onClick(40, function clickBudget(e, b, d, t) {
   return NEXT;
 });
 
-onClick(91, function clickBudget2(e, b, d, t) {
+onClick(93, function clickBudget2(e, b, d, t) {
   if (d.xdone) {
     const x = t.exp.find(q => q.id === d.xdone);
     x.done = !x.done;
@@ -133,7 +133,7 @@ onClick(91, function clickBudget2(e, b, d, t) {
   return NEXT;
 });
 
-onClick(93, function clickBudget3(e, b, d, t) {
+onClick(95, function clickBudget3(e, b, d, t) {
   if (d.dx) {
     if (!d.ok) {
       const x = t.exp.find(y => y.id === d.dx);

@@ -18,3 +18,7 @@ major_version = 17
 # 날씨 중계 함수: 로그인 없이 부를 수 있어요 (공개 날씨 데이터)
 [functions.weather]
 verify_jwt = false
+
+# 식당 찾기: 로그인 확인은 함수 안에서 해요 (새 키 형식과도 호환)
+[functions.places]
+verify_jwt = false

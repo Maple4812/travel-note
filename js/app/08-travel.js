@@ -171,7 +171,7 @@ function flinks(t) {
     ]
   ];
 }
-/* 제휴 링크: js/partners.js에 아고다 CID, 트립닷컴 Allianceid·SID를 넣으면 그 링크로 열려요. 비어 있으면 '준비 중' */
+/* 제휴 링크: js/partners.js에 아고다 CID, 트립닷컴 Allianceid·SID를 넣으면 그 링크로 열려요. 비어 있으면 일반 링크로 열려요 */
 const PARTNER = () => window.TN_PARTNERS || {};
 function affUrl(nm, u) {
   const P = PARTNER(),
@@ -325,9 +325,7 @@ function hotelSec(t) {
   <div class="twocol"><div class="gol">${hlinks(t, gs)
     .map(([nm, u, d, ok], j) => {
       const au = j ? affUrl(nm, u) : '';
-      return j === 0 || au
-        ? `<a class="go2" href="${esc(au || u)}" target="_blank" rel="${au ? 'sponsored noopener' : 'noopener'}"><b>${nm}${au ? ' <span class="chip ad">광고 · 제휴</span>' : ''}</b><small>${d && !ok ? esc(d) : `${md(g.from)} 체크인 · ${n}박 · 객실 ${h.rooms}개 · ${h.adult + h.child}명`}</small>${ic('arr', 18)}</a>`
-        : `<button type="button" class="go2 soon" data-soon="${nm}"><b>${nm} <span class="chip">준비 중</span></b><small>제휴 프로그램 연동 후 열릴 예정이에요</small>${ic('arr', 18)}</button>`;
+      return `<a class="go2" href="${esc(au || u)}" target="_blank" rel="${au ? 'sponsored noopener' : 'noopener'}"><b>${nm}${au ? ' <span class="chip ad">광고 · 제휴</span>' : ''}</b><small>${d && !ok ? esc(d) : `${md(g.from)} 체크인 · ${n}박 · 객실 ${h.rooms}개 · ${h.adult + h.child}명`}</small>${ic('arr', 18)}</a>`;
     })
     .join(
       ''

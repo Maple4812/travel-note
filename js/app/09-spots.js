@@ -418,45 +418,24 @@ const phURL = tok => {
   const u = window.TN_CONFIG && TN_CONFIG.supabaseUrl;
   return u ? `${u}/functions/v1/places?photo=${enc(tok)}&w=480` : '';
 };
-/* 사진은 카드가 실제로 화면에 들어올 때만 불러요 (사진 1장 = Google 요청 1번) */
-let FPIO = null;
-function fphWatch() {
-  const im = [...document.querySelectorAll('.fph img[data-src]')];
-  if (!im.length) return;
-  if (!('IntersectionObserver' in window)) {
-    im.forEach(x => {
-      x.src = x.dataset.src;
-      x.removeAttribute('data-src');
-    });
-    return;
-  }
-  FPIO ??= new IntersectionObserver(
-    es =>
-      es.forEach(e => {
-        if (!e.isIntersecting) return;
-        const x = e.target;
-        if (x.dataset.src) {
-          x.src = x.dataset.src;
-          x.removeAttribute('data-src');
-        }
-        FPIO.unobserve(x);
-      }),
-    { rootMargin: '0px', threshold: 0.25 }
-  );
-  im.forEach(x => FPIO.observe(x));
-}
+/* 사진은 눌렀을 때만 불러요 (사진 1장 = Google 요청 1번).
+   한 번 연 식당은 FOPEN에 기억해 둬서, 정렬·필터를 바꿔 다시 그려도 같은 주소 → 브라우저가 이미 받은 사진을 다시 써요 */
+const FOPEN = {};
+const fphBy = x =>
+  x.a
+    ? x.u
+      ? `<a class="fpby" href="${esc(x.u)}" target="_blank" rel="noopener">${esc(x.a)}</a>`
+      : `<span class="fpby">${esc(x.a)}</span>`
+    : '';
 function fphoto(p, i) {
   const P = p.photos;
   if (!P) return '';
   if (!P.length || !phURL(P[0].t))
     return `<div class="fph none">${ic('fork', 22)}<span>사진 없음</span></div>`;
-  const by = x =>
-    x.a
-      ? x.u
-        ? `<a class="fpby" href="${esc(x.u)}" target="_blank" rel="noopener">${esc(x.a)}</a>`
-        : `<span class="fpby">${esc(x.a)}</span>`
-      : '';
-  return `<div class="fph" data-fi="${i}" data-k="0"><img data-src="${esc(phURL(P[0].t))}" alt="${esc(p.name)} 사진" referrerpolicy="no-referrer" onerror="this.parentNode.classList.add('err')">${P.length > 1 ? `<button type="button" class="fpa l" data-fph="-1" aria-label="이전 사진">‹</button><button type="button" class="fpa r" data-fph="1" aria-label="다음 사진">›</button><span class="fpc">1/${P.length}</span>` : ''}<span class="fpcr">${by(P[0])}</span></div>`;
+  const k = FOPEN[p.id];
+  if (k == null)
+    return `<button type="button" class="fph ask" data-fphopen="${i}">${ic('img', 22)}<span>사진 보기${P.length > 1 ? ` · ${P.length}장` : ''}</span></button>`;
+  return `<div class="fph" data-fi="${i}" data-k="${k}"><img src="${esc(phURL(P[k].t))}" alt="${esc(p.name)} 사진" referrerpolicy="no-referrer" onerror="this.parentNode.classList.add('err')">${P.length > 1 ? `<button type="button" class="fpa l" data-fph="-1" aria-label="이전 사진">‹</button><button type="button" class="fpa r" data-fph="1" aria-label="다음 사진">›</button><span class="fpc">${k + 1}/${P.length}</span>` : ''}<span class="fpcr">${fphBy(P[k])}</span></div>`;
 }
 function foodCard(p, i, c0) {
   const km = p.lat != null && c0 ? dist(c0.lat, c0.lon, p.lat, p.lon) : null;
@@ -540,14 +519,13 @@ function foodSec(t) {
       else if (F.sort === 'rev') L.sort((a, b) => b.count - a.count);
       S.foList = L;
       chip = `${L.length}곳`;
-      setTimeout(fphWatch, 0);
       list = L.length
         ? `<div class="fdg">${L.map((p, i) => foodCard(p, i, F.near ? null : c0)).join('')}</div><p class="gattr" aria-label="Google Maps">Google Maps</p>`
         : `<div class="spnone">${ic('fork', 22)}<b>조건에 맞는 곳을 찾지 못했어요</b><span class="mut">가격대나 영업 중 조건을 풀어 보세요</span></div>`;
     }
   }
   return `<div class="dh"><h2>식당</h2><button class="btn sm" data-act="foodev">${ic('plus', 16)}식사 일정 직접 추가</button></div>
- <div class="fdb">${ic('fork', 18)}<span>${live ? `<b>구글 지도의 식당 정보를 그때그때 불러와요.</b> 평점·리뷰 수·영업 여부는 저장하지 않고 볼 때마다 새로 받아요.` : `<b>식당 정보는 준비 중이에요.</b> 서버를 연결하면 구글 평점·리뷰 수·영업시간이 있는 실제 식당이 이 자리에 나와요. 지금은 아래 조건으로 구글 지도를 열어 볼 수 있어요.`}</span></div>
+ ${live ? '' : `<div class="fdb">${ic('fork', 18)}<span><b>식당 정보는 준비 중이에요.</b> 서버를 연결하면 구글 평점·리뷰 수·영업시간이 있는 실제 식당이 이 자리에 나와요. 지금은 아래 조건으로 구글 지도를 열어 볼 수 있어요.</span></div>`}
  <div class="fdf"><div class="lb"><span>어느 근처에서 찾을까요?</span><div class="spcity" style="margin:0">${st.map(x => `<button class="${x.c === s.c ? 'on' : ''}" data-fo="base|${esc(x.c)}">${esc(x.c)}</button>`).join('')}</div>${locs.length ? `<div class="spf" style="margin:8px 0 0"><button class="${F.near ? '' : 'on'}" data-fo="near|">도시 전체</button>${locs.map(l => `<button class="${F.near === l ? 'on' : ''}" data-fo="near|${esc(l)}">${ic('pin', 12)}${esc(l)} 근처</button>`).join('')}</div>` : ''}</div>
   <div class="fdr"><div class="lb"><span>정렬</span><div class="seg">${[
     ['rate', '평점순'],
@@ -662,7 +640,7 @@ onClick(62, function clickSpots(e, b, d, t) {
   return NEXT;
 });
 
-onClick(71, function clickSpots2(e, b, d, t) {
+onClick(72, function clickSpots2(e, b, d, t) {
   if (d.act === 'foodev') {
     const day =
       S.focus && S.focus >= t.start && S.focus <= t.end ? S.focus : span(t.start, t.end)[0];

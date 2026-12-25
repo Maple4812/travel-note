@@ -50,7 +50,7 @@ document.addEventListener('click', e => {
     if (!tr || tr.dataset.cal === k) return;
   }
   const b = e.target.closest(
-    '[data-cal],[data-cd],[data-cm],[data-cpa],[data-cpx],[data-whi],[data-tok],[data-thm],[data-wz],[data-cvmode],[data-cvpick],[data-tabsc],[data-wc],[data-wreset],[data-wgo],[data-wplan],[data-docv],[data-docdel],[data-docdel2],[data-evdur],[data-sv],[data-vday],[data-tmn],[data-tadd],[data-dj],[data-stp],[data-hswdel],[data-apset],[data-apfind],[data-apick],[data-fsel],[data-hbdel],[data-soon],[data-go],[data-act],[data-sec],[data-sort],[data-pf],[data-ph],[data-dx],[data-dp],[data-rate],[data-share],[data-copy],[data-unit],[data-calday],[data-slot],[data-ev],[data-hide],[data-pickfor],[data-pc],[data-pco],[data-ct],[data-accept],[data-bc],[data-xdone],[data-dpic],[data-rmstop],[data-spadd],[data-spc],[data-spcity],[data-spev],[data-fo],[data-foadd],[data-fph],[data-route],[data-fxc],[data-fxr],[data-pub],[data-jsort],[data-fav],[data-fold],[data-lay],[data-invm]'
+    '[data-cal],[data-cd],[data-cm],[data-cpa],[data-cpx],[data-whi],[data-tok],[data-thm],[data-wz],[data-cvmode],[data-cvpick],[data-tabsc],[data-wc],[data-wreset],[data-wgo],[data-wplan],[data-docv],[data-docdel],[data-docdel2],[data-evdur],[data-sv],[data-vday],[data-tmn],[data-tadd],[data-dj],[data-stp],[data-hswdel],[data-apset],[data-apfind],[data-apick],[data-fsel],[data-hbdel],[data-soon],[data-go],[data-act],[data-sec],[data-sort],[data-pf],[data-ph],[data-dx],[data-dp],[data-rate],[data-share],[data-copy],[data-unit],[data-calday],[data-slot],[data-ev],[data-hide],[data-pickfor],[data-pc],[data-pco],[data-ct],[data-accept],[data-bc],[data-xdone],[data-dpic],[data-rmstop],[data-spadd],[data-spc],[data-spcity],[data-spev],[data-fo],[data-foadd],[data-fph],[data-fphopen],[data-route],[data-fxc],[data-fxr],[data-pub],[data-jsort],[data-fav],[data-fold],[data-lay],[data-invm]'
   );
   if (!b) return;
   const d = b.dataset,
@@ -616,6 +616,13 @@ if (moved) toast(`날짜가 지난 여행 ${moved}개를 여행 돌아보기로 
 /* ---------- 클릭 처리 (시작과 이벤트 연결) ----------
  * 숫자는 확인 순서예요. 작은 번호부터 차례로 확인하고, 처리했으면 NEXT가 아닌 값을 돌려줘요. */
 onClick(68, function clickMain(e, b, d, t) {
+  if (d.fphopen !== undefined) {
+    const p = S.foList && S.foList[+d.fphopen];
+    if (!p || !p.photos) return;
+    FOPEN[p.id] = 0;
+    b.outerHTML = fphoto(p, +d.fphopen);
+    return;
+  }
   if (d.fph) {
     const box = b.closest('.fph'),
       p = S.foList && S.foList[+box.dataset.fi];
@@ -623,17 +630,12 @@ onClick(68, function clickMain(e, b, d, t) {
     const L = p.photos,
       k = (+box.dataset.k + +d.fph + L.length) % L.length;
     box.dataset.k = k;
+    FOPEN[p.id] = k;
     box.classList.remove('err');
     const im = box.querySelector('img');
-    im.removeAttribute('data-src');
     im.src = phURL(L[k].t);
     box.querySelector('.fpc').textContent = `${k + 1}/${L.length}`;
-    const x = L[k];
-    box.querySelector('.fpcr').innerHTML = x.a
-      ? x.u
-        ? `<a class="fpby" href="${esc(x.u)}" target="_blank" rel="noopener">${esc(x.a)}</a>`
-        : `<span class="fpby">${esc(x.a)}</span>`
-      : '';
+    box.querySelector('.fpcr').innerHTML = fphBy(L[k]);
     return;
   }
   if (d.foadd !== undefined) {

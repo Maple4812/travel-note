@@ -2635,6 +2635,30 @@ body.ldrag {
   font-size: 12px;
   color: var(--mut);
 }
+.fph.ask {
+  all: unset;
+  box-sizing: border-box;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 6px;
+  width: calc(100% + 28px);
+  margin: 0 -14px 2px;
+  aspect-ratio: 16/9;
+  color: var(--ac);
+  font-size: 13px;
+  font-weight: 600;
+  background: color-mix(in srgb, var(--ac) 6%, transparent);
+  transition: background 0.15s;
+}
+.fph.ask:hover {
+  background: color-mix(in srgb, var(--ac) 12%, transparent);
+}
+.fph.ask:focus-visible {
+  outline: 2px solid var(--ac);
+  outline-offset: -2px;
+}
 .fph.none {
   display: grid;
   place-items: center;

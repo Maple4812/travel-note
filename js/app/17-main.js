@@ -625,6 +625,7 @@ onClick(68, function clickMain(e, b, d, t) {
     box.dataset.k = k;
     box.classList.remove('err');
     const im = box.querySelector('img');
+    im.removeAttribute('data-src');
     im.src = phURL(L[k].t);
     box.querySelector('.fpc').textContent = `${k + 1}/${L.length}`;
     const x = L[k];

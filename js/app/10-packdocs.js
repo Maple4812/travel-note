@@ -305,12 +305,12 @@ onClick(16, function clickPackDocs(e, b, d, t) {
   return NEXT;
 });
 
-onClick(76, function clickPackDocs2(e, b, d, t) {
+onClick(75, function clickPackDocs2(e, b, d, t) {
   if (d.docv) return viewDoc(d.docv);
   return NEXT;
 });
 
-onClick(82, function clickPackDocs3(e, b, d, t) {
+onClick(81, function clickPackDocs3(e, b, d, t) {
   if (d.docdel) {
     return modal(
       `<h3>이 문서를 지울까요?</h3><p class="mut">이 기기에서 완전히 지워지고 되돌릴 수 없어요.</p><div class="mf"><button class="btn" data-act="close">취소</button><button class="btn ac" style="background:var(--red);border-color:var(--red)" data-docdel2="${d.docdel}">지우기</button></div>`
@@ -327,7 +327,7 @@ onClick(82, function clickPackDocs3(e, b, d, t) {
   return NEXT;
 });
 
-onClick(98, function clickPackDocs4(e, b, d, t) {
+onClick(97, function clickPackDocs4(e, b, d, t) {
   if (d.dp) {
     t.pack.splice(+d.dp, 1);
     return render();

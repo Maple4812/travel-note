@@ -33,7 +33,7 @@ travel-note/
 │   └── view.css    # 공개 보기 페이지 스타일
 ├── js/
 │   ├── data.js     # 나라·도시·공항·시간대·추천 장소 같은 정적 데이터
-│   ├── config.js   # Supabase 주소와 Publishable key (비어 있으면 로그인 없이 동작)
+│   ├── config.js   # Supabase 주소와 Publishable key (비어 있으면 로그인 없이 동작), mapsKey (식당 자세히 보기용 Google 키)
 │   ├── partners.js # 제휴 번호 (아고다 CID, 트립닷컴 Allianceid·SID). 비어 있으면 일반 링크로 열려요
 │   ├── app/        # 앱 화면과 동작 (번호 순서대로 불러와요)
 │   │   ├── 01-util.js       # 공통 도구: 날짜·숫자·아이콘·토스트·모달, 클릭 처리 등록(onClick)
@@ -72,6 +72,8 @@ travel-note/
 앱과 `auth.js`·`sync.js`는 `window.TN_APP`, `window.TN_onAuth` 같은 이름으로만 주고받아요.
 
 > `config.js`에는 **Publishable key**(`sb_publishable_…`)만 넣어요. 공개돼도 괜찮은 키예요. **Secret key는 절대 코드에 넣지 마세요.**
+
+> **식당 자세히 보기 (`mapsKey`)**: 식당을 누르면 Google Places UI Kit 카드(사진·영업시간·리뷰)가 창으로 떠요. `config.js`의 `TN_CONFIG`에 `mapsKey: '브라우저용 Google 키'`를 넣어요. 이 키는 화면 코드에 들어가는 공개용이라, Google Cloud에서 **우리 사이트 주소로만** 쓰게 묶고 **Maps JavaScript API·Places UI Kit만** 허용해 두세요. 비어 있으면 창에 "구글 지도에서 열기"만 보여요. 식당 검색용 서버 키(`GOOGLE_PLACES_KEY`, Supabase 비밀 값)와는 다른 키예요.
 
 ## 실행해 보기
 

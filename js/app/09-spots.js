@@ -418,6 +418,33 @@ const phURL = tok => {
   const u = window.TN_CONFIG && TN_CONFIG.supabaseUrl;
   return u ? `${u}/functions/v1/places?photo=${enc(tok)}&w=480` : '';
 };
+/* 사진은 카드가 실제로 화면에 들어올 때만 불러요 (사진 1장 = Google 요청 1번) */
+let FPIO = null;
+function fphWatch() {
+  const im = [...document.querySelectorAll('.fph img[data-src]')];
+  if (!im.length) return;
+  if (!('IntersectionObserver' in window)) {
+    im.forEach(x => {
+      x.src = x.dataset.src;
+      x.removeAttribute('data-src');
+    });
+    return;
+  }
+  FPIO ??= new IntersectionObserver(
+    es =>
+      es.forEach(e => {
+        if (!e.isIntersecting) return;
+        const x = e.target;
+        if (x.dataset.src) {
+          x.src = x.dataset.src;
+          x.removeAttribute('data-src');
+        }
+        FPIO.unobserve(x);
+      }),
+    { rootMargin: '0px', threshold: 0.25 }
+  );
+  im.forEach(x => FPIO.observe(x));
+}
 function fphoto(p, i) {
   const P = p.photos;
   if (!P) return '';
@@ -429,7 +456,7 @@ function fphoto(p, i) {
         ? `<a class="fpby" href="${esc(x.u)}" target="_blank" rel="noopener">${esc(x.a)}</a>`
         : `<span class="fpby">${esc(x.a)}</span>`
       : '';
-  return `<div class="fph" data-fi="${i}" data-k="0"><img src="${esc(phURL(P[0].t))}" alt="${esc(p.name)} 사진" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentNode.classList.add('err')">${P.length > 1 ? `<button type="button" class="fpa l" data-fph="-1" aria-label="이전 사진">‹</button><button type="button" class="fpa r" data-fph="1" aria-label="다음 사진">›</button><span class="fpc">1/${P.length}</span>` : ''}<span class="fpcr">${by(P[0])}</span></div>`;
+  return `<div class="fph" data-fi="${i}" data-k="0"><img data-src="${esc(phURL(P[0].t))}" alt="${esc(p.name)} 사진" referrerpolicy="no-referrer" onerror="this.parentNode.classList.add('err')">${P.length > 1 ? `<button type="button" class="fpa l" data-fph="-1" aria-label="이전 사진">‹</button><button type="button" class="fpa r" data-fph="1" aria-label="다음 사진">›</button><span class="fpc">1/${P.length}</span>` : ''}<span class="fpcr">${by(P[0])}</span></div>`;
 }
 function foodCard(p, i, c0) {
   const km = p.lat != null && c0 ? dist(c0.lat, c0.lon, p.lat, p.lon) : null;
@@ -513,6 +540,7 @@ function foodSec(t) {
       else if (F.sort === 'rev') L.sort((a, b) => b.count - a.count);
       S.foList = L;
       chip = `${L.length}곳`;
+      setTimeout(fphWatch, 0);
       list = L.length
         ? `<div class="fdg">${L.map((p, i) => foodCard(p, i, F.near ? null : c0)).join('')}</div><p class="gattr" aria-label="Google Maps">Google Maps</p>`
         : `<div class="spnone">${ic('fork', 22)}<b>조건에 맞는 곳을 찾지 못했어요</b><span class="mut">가격대나 영업 중 조건을 풀어 보세요</span></div>`;

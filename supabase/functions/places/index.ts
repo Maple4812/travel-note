@@ -10,7 +10,8 @@
 // 돌려주는 것: { places: [{ id, name, addr, lat, lon, rating, count, price, open, type, url, photos }] }
 //   photos: [{ t: 사진 열쇠, a: 찍은 사람, u: 그 사람 페이지 }] (최대 4장)
 // 사진: GET /functions/v1/places?photo=<사진 열쇠>&w=480 → 사진 주소로 넘겨줘요.
-//   <img>는 로그인 토큰을 못 보내서, 대신 검색 결과에 6시간짜리 서명을 붙인 열쇠를 줘요.
+//   <img>는 로그인 토큰을 못 보내서, 대신 검색 결과에 6~12시간짜리 서명을 붙인 열쇠를 줘요.
+//   넘겨주는 응답은 그 브라우저에서만 1시간 다시 쓰게 해서, 새로고침·다시 그리기로는 Google 요청이 늘지 않아요.
 //   사진 한 장을 볼 때마다 Google 사진 요청이 1번 쓰여요 (앱은 보이는 사진만 불러요).
 //
 // Google 약관: Places 결과는 저장하지 않아요(이 함수는 아무것도 기억하지 않아요). place id만 저장할 수 있어요.
@@ -65,8 +66,10 @@ async function sig(msg: string) {
   hmacKey ??= await crypto.subtle.importKey('raw', enc.encode('photo:' + KEY), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
   return b64u(await crypto.subtle.sign('HMAC', hmacKey, enc.encode(msg))).slice(0, 22);
 }
+// 만료 시각을 6시간 단위로 맞춰서, 같은 사진은 새로고침해도 같은 주소가 나와요 → 브라우저가 다시 쓸 수 있어요.
 async function photoToken(name: string) {
-  const exp = Math.floor(Date.now() / 1000) + 6 * 3600;
+  const W = 6 * 3600;
+  const exp = (Math.floor(Date.now() / 1000 / W) + 2) * W;
   return `${b64u(enc.encode(name))}.${exp}.${await sig(name + '|' + exp)}`;
 }
 async function photoName(tok: string): Promise<string | null> {
@@ -91,7 +94,7 @@ async function photo(req: Request) {
   });
   const j = r.ok ? await r.json().catch(() => null) : null;
   if (!j?.photoUri) return new Response('no photo', { status: r.status === 429 ? 429 : 404, headers: CORS });
-  return new Response(null, { status: 302, headers: { ...CORS, Location: j.photoUri, 'Cache-Control': 'no-store' } });
+  return new Response(null, { status: 302, headers: { ...CORS, Location: j.photoUri, 'Cache-Control': 'private, max-age=3600' } });
 }
 
 const out = (body: unknown, status = 200) =>

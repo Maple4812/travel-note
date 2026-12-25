@@ -414,34 +414,68 @@ function foodLoad(k, body) {
     })
     .catch(() => done({ st: 'err', msg: '인터넷 연결을 확인해 주세요' }));
 }
-const phURL = tok => {
-  const u = window.TN_CONFIG && TN_CONFIG.supabaseUrl;
-  return u ? `${u}/functions/v1/places?photo=${enc(tok)}&w=480` : '';
-};
-/* 사진은 눌렀을 때만 불러요 (사진 1장 = Google 요청 1번).
-   한 번 연 식당은 FOPEN에 기억해 둬서, 정렬·필터를 바꿔 다시 그려도 같은 주소 → 브라우저가 이미 받은 사진을 다시 써요 */
-const FOPEN = {};
-const fphBy = x =>
-  x.a
-    ? x.u
-      ? `<a class="fpby" href="${esc(x.u)}" target="_blank" rel="noopener">${esc(x.a)}</a>`
-      : `<span class="fpby">${esc(x.a)}</span>`
-    : '';
-function fphoto(p, i) {
-  const P = p.photos;
-  if (!P) return '';
-  if (!P.length || !phURL(P[0].t))
-    return `<div class="fph none">${ic('fork', 22)}<span>사진 없음</span></div>`;
-  const k = FOPEN[p.id];
-  if (k == null)
-    return `<button type="button" class="fph ask" data-fphopen="${i}">${ic('img', 22)}<span>사진 보기${P.length > 1 ? ` · ${P.length}장` : ''}</span></button>`;
-  return `<div class="fph" data-fi="${i}" data-k="${k}"><img src="${esc(phURL(P[k].t))}" alt="${esc(p.name)} 사진" referrerpolicy="no-referrer" onerror="this.parentNode.classList.add('err')">${P.length > 1 ? `<button type="button" class="fpa l" data-fph="-1" aria-label="이전 사진">‹</button><button type="button" class="fpa r" data-fph="1" aria-label="다음 사진">›</button><span class="fpc">${k + 1}/${P.length}</span>` : ''}<span class="fpcr">${fphBy(P[k])}</span></div>`;
+/* 식당 자세히: 식당을 누르면 Google Places UI Kit(Place Details 요소)를 창으로 띄워요.
+   목록을 볼 땐 요청이 없고, 누를 때만 1번 (Places UI Kit 요청, 한 달 10,000번 무료).
+   키는 config.js의 mapsKey (브라우저용 공개 키, 우리 사이트 주소로만 쓰게 묶어 둔 것) */
+let GMP = null;
+function gmpLoad() {
+  const k = window.TN_CONFIG && TN_CONFIG.mapsKey;
+  if (!k) return Promise.reject(new Error('nokey'));
+  if (GMP) return GMP;
+  GMP = new Promise((res, rej) => {
+    window.__tnGmp = () => res();
+    const s = document.createElement('script');
+    s.src = `https://maps.googleapis.com/maps/api/js?key=${enc(k)}&v=weekly&loading=async&language=ko&region=KR&callback=__tnGmp`;
+    s.async = true;
+    s.onerror = () => rej(new Error('load'));
+    document.head.appendChild(s);
+  })
+    .then(() => google.maps.importLibrary('places'))
+    .catch(e => {
+      GMP = null;
+      throw e;
+    });
+  return GMP;
+}
+function foodDetail(p, i) {
+  modal(`<div class="fdm"><h3>${esc(p.name)}</h3><p class="mut" style="font-size:13px;margin:2px 0 0">${esc([p.type, p.addr].filter(Boolean).join(' · '))}</p>
+ <div class="fdmb" id="fdmb"><div class="fdml"><i class="spin"></i>사진과 정보를 불러오는 중…</div></div>
+ <div class="mf"><a class="btn" href="${esc(p.url || gmq(p.name))}" target="_blank" rel="noopener">${ic('pin', 15)}구글 지도에서 열기</a><span class="sp"></span><button class="btn" data-act="close">닫기</button><button class="btn ac" data-foadd="${i}">${ic('plus', 15)}일정에 추가</button></div></div>`);
+  const fail = m => {
+    const b = $('#fdmb');
+    if (b)
+      b.innerHTML = `<div class="fdml err">${ic('img', 20)}<span>${esc(m)}</span><span class="mut">구글 지도에서 열어 사진을 볼 수 있어요.</span></div>`;
+  };
+  gmpLoad()
+    .then(() => {
+      const box = $('#fdmb');
+      if (!box) return;
+      const el = document.createElement('gmp-place-details'),
+        rq = document.createElement('gmp-place-details-place-request');
+      rq.setAttribute('place', p.id);
+      el.append(rq, document.createElement('gmp-place-all-content'));
+      el.addEventListener('gmp-load', () => {
+        box.classList.add('ok');
+        box.closest('.fdm')?.classList.add('ok');
+        const l = box.querySelector('.fdml');
+        if (l) l.remove();
+      });
+      el.addEventListener('gmp-error', () => fail('사진과 정보를 불러오지 못했어요'));
+      box.append(el);
+    })
+    .catch(e =>
+      fail(
+        e.message === 'nokey'
+          ? '구글 지도 키가 아직 설정되지 않았어요'
+          : '구글 지도를 불러오지 못했어요'
+      )
+    );
 }
 function foodCard(p, i, c0) {
   const km = p.lat != null && c0 ? dist(c0.lat, c0.lon, p.lat, p.lon) : null;
-  return `<div class="fcd${p.photos ? ' hp' : ''}" style="--i:${i}">${fphoto(p, i)}<div class="fch"><b>${esc(p.name)}</b>${p.type ? `<span>${esc(p.type)}</span>` : ''}</div>
+  return `<div class="fcd" style="--i:${i}" data-fodet="${i}" tabindex="0" role="button" aria-label="${esc(p.name)} 사진·정보 보기"><div class="fch"><b>${esc(p.name)}</b>${p.type ? `<span>${esc(p.type)}</span>` : ''}</div>
  <div class="fcm">${p.rating != null ? `<span class="fst">★ ${p.rating.toFixed(1)}</span><span class="mut">리뷰 ${p.count.toLocaleString()}</span>` : '<span class="mut">평점 없음</span>'}${p.price ? `<span>${'₩'.repeat(Math.min(p.price, 4))}</span>` : ''}${p.open === true ? '<span class="chip t">영업 중</span>' : p.open === false ? '<span class="chip">영업 종료</span>' : ''}${km != null ? `<span class="mut">${km < 1 ? Math.round(km * 1000) + 'm' : km.toFixed(1) + 'km'}</span>` : ''}</div>
- ${p.addr ? `<div class="fca">${esc(p.addr)}</div>` : ''}
+ ${p.addr ? `<div class="fca">${esc(p.addr)}</div>` : ''}<div class="fcx">${ic('img', 14)}눌러서 사진·영업시간 보기</div>
  <div class="spb"><a class="btn sm" href="${esc(p.url || gmq(p.name))}" target="_blank" rel="noopener">${ic('pin', 15)}지도에서 보기</a><button class="btn sm ac" data-foadd="${i}">${ic('plus', 15)}일정에 추가</button></div></div>`;
 }
 function foodSec(t) {
@@ -640,7 +674,7 @@ onClick(62, function clickSpots(e, b, d, t) {
   return NEXT;
 });
 
-onClick(72, function clickSpots2(e, b, d, t) {
+onClick(71, function clickSpots2(e, b, d, t) {
   if (d.act === 'foodev') {
     const day =
       S.focus && S.focus >= t.start && S.focus <= t.end ? S.focus : span(t.start, t.end)[0];

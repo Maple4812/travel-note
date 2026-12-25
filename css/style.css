@@ -2605,131 +2605,80 @@ body.ldrag {
 .sde .btn {
   margin-left: auto;
 }
-.fcd.hp {
-  padding-top: 0;
-  overflow: hidden;
-}
-.fph {
-  position: relative;
-  margin: 0 -14px 2px;
-  aspect-ratio: 16/9;
-  background: var(--bg2, color-mix(in srgb, var(--line) 50%, transparent));
-  overflow: hidden;
-}
-.fph img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
-  transition: opacity 0.2s;
-}
-.fph.err img {
-  opacity: 0;
-}
-.fph.err::after {
-  content: '사진을 불러오지 못했어요';
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  font-size: 12px;
-  color: var(--mut);
-}
-.fph.ask {
-  all: unset;
-  box-sizing: border-box;
+.fcd[data-fodet] {
   cursor: pointer;
-  display: grid;
-  place-items: center;
-  align-content: center;
-  gap: 6px;
-  width: calc(100% + 28px);
-  margin: 0 -14px 2px;
-  aspect-ratio: 16/9;
-  color: var(--ac);
-  font-size: 13px;
-  font-weight: 600;
-  background: color-mix(in srgb, var(--ac) 6%, transparent);
-  transition: background 0.15s;
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s,
+    transform 0.15s;
 }
-.fph.ask:hover {
-  background: color-mix(in srgb, var(--ac) 12%, transparent);
+.fcd[data-fodet]:hover {
+  border-color: color-mix(in srgb, var(--ac) 45%, var(--line));
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.06);
+  transform: translateY(-1px);
 }
-.fph.ask:focus-visible {
+.fcd[data-fodet]:focus-visible {
   outline: 2px solid var(--ac);
-  outline-offset: -2px;
+  outline-offset: 2px;
 }
-.fph.none {
-  display: grid;
-  place-items: center;
-  align-content: center;
-  gap: 4px;
-  color: var(--mut);
+.fcx {
+  display: flex;
+  align-items: center;
+  gap: 5px;
   font-size: 12px;
+  font-weight: 600;
+  color: var(--ac);
 }
-.fpa {
-  position: absolute;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  border: 0;
-  background: rgba(0, 0, 0, 0.45);
-  color: #fff;
-  font-size: 20px;
-  line-height: 1;
+.fdm .fdmb {
+  margin: 12px -4px 0;
+  max-height: min(62vh, 640px);
+  overflow: auto;
+  border-radius: 12px;
+}
+.fdm gmp-place-details {
+  width: 100%;
+  display: block;
+}
+.fdm.ok > h3,
+.fdm.ok > p.mut {
+  display: none;
+}
+.fdm.ok .fdmb {
+  margin-top: 0;
+}
+.fdml {
   display: grid;
   place-items: center;
-  opacity: 0;
-  transition: opacity 0.2s;
-  cursor: pointer;
-  padding: 0;
-  min-height: 0;
+  gap: 8px;
+  text-align: center;
+  padding: 48px 12px;
+  color: var(--mut);
+  font-size: 14px;
 }
-.fpa.l {
-  left: 8px;
+.fdml.err {
+  color: var(--ink, inherit);
 }
-.fpa.r {
-  right: 8px;
+.fdml .spin {
+  width: 22px;
+  height: 22px;
+  border: 2.5px solid var(--line);
+  border-top-color: var(--ac);
+  border-radius: 50%;
+  animation: fdspin 0.8s linear infinite;
 }
-.fph:hover .fpa,
-.fpa:focus-visible {
-  opacity: 1;
-}
-@media (hover: none) {
-  .fpa {
-    opacity: 0.85;
+@keyframes fdspin {
+  to {
+    transform: rotate(360deg);
   }
 }
-.fpc {
-  position: absolute;
-  right: 8px;
-  bottom: 8px;
-  background: rgba(0, 0, 0, 0.5);
-  color: #fff;
-  font-size: 11px;
-  padding: 2px 7px;
-  border-radius: 10px;
+.fdm .mf {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
 }
-.fpcr {
-  position: absolute;
-  left: 8px;
-  bottom: 8px;
-  max-width: 65%;
-}
-.fpby {
-  display: inline-block;
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  background: rgba(0, 0, 0, 0.5);
-  color: #fff;
-  font-size: 11px;
-  padding: 2px 7px;
-  border-radius: 10px;
-  text-decoration: none;
+.fdm .mf .sp {
+  flex: 1;
 }
 .fcd {
   display: flex;

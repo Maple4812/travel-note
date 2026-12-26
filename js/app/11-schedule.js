@@ -14,28 +14,58 @@ const toastS = (m, o) =>
         render();
       })
     : toast(m);
+const newSid = () =>
+  crypto.randomUUID
+    ? crypto.randomUUID()
+    : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => {
+        const r = (Math.random() * 16) | 0;
+        return (c === 'x' ? r : (r & 3) | 8).toString(16);
+      });
+function expFill(t, x, c, o) {
+  Object.assign(x, { x: o.title, cur: c.cu, cat: EV2EX[o.cat] || x.cat || '기타', d: o.d });
+  delete x.mode;
+  if (c.mode === 'each')
+    Object.assign(x, {
+      a: c.a * c.split.length,
+      payer: c.split.includes('me') ? 'me' : c.split[0],
+      split: c.split,
+      mode: 'each'
+    });
+  else if (c.mode === 'mine') Object.assign(x, { a: c.a, payer: c.payer, split: [c.payer] });
+  else if (c.mode === 'paid') Object.assign(x, { a: c.a, payer: c.payer, split: c.split });
+  else Object.assign(x, { a: c.a, payer: 'me', split: okM(t).map(m => m.id) });
+  return x;
+}
 function saveEv(t, o, c, cu, id) {
   if (id) {
-    Object.assign(
-      t.ev.find(x => x.id === id),
-      o,
-      { auto: 0 }
-    );
-    toast('일정을 고쳤어요');
-  } else {
-    t.ev.push({ id: uid(), ...o });
+    const ev = t.ev.find(x => x.id === id),
+      old = evExp(t, ev);
+    Object.assign(ev, o, { auto: 0 });
     if (c && c.a > 0) {
-      const x = { id: uid(), x: o.title, cur: c.cu, cat: EV2EX[o.cat] || '기타', d: o.d };
-      if (c.mode === 'each')
-        Object.assign(x, {
-          a: c.a * c.split.length,
-          payer: c.split.includes('me') ? 'me' : c.split[0],
-          split: c.split,
-          mode: 'each'
-        });
-      else if (c.mode === 'mine') Object.assign(x, { a: c.a, payer: c.payer, split: [c.payer] });
-      else if (c.mode === 'paid') Object.assign(x, { a: c.a, payer: c.payer, split: c.split });
-      else Object.assign(x, { a: c.a, payer: 'me', split: okM(t).map(m => m.id) });
+      if (!ev.sid) ev.sid = newSid();
+      if (old) {
+        expFill(t, old, c, ev);
+        old.src = evKey(ev);
+        toast('일정과 경비를 함께 고쳤어요');
+      } else {
+        t.exp.push(expFill(t, { id: uid(), src: evKey(ev) }, c, ev));
+        toast('일정을 고치고 경비에 추가했어요');
+      }
+    } else if (old && c && c.off) {
+      t.exp = t.exp.filter(x => x !== old);
+      toast('일정을 고치고 연결된 경비를 지웠어요');
+    } else {
+      if (old) {
+        old.x = ev.title;
+        old.d = ev.d;
+      }
+      toast('일정을 고쳤어요');
+    }
+  } else {
+    const ev = { id: uid(), sid: newSid(), ...o };
+    t.ev.push(ev);
+    if (c && c.a > 0) {
+      const x = expFill(t, { id: uid(), src: evKey(ev) }, c, ev);
       t.exp.push(x);
       toastS('일정과 경비를 함께 추가했어요', o);
     } else toastS('일정을 추가했어요', o);
@@ -200,17 +230,44 @@ function sched(t, days) {
 }
 /* 일정의 비용: 기본은 꺼져 있고, 켜면 경비에 함께 넣어요.
    각자 냄(1인 요금 × 사람 수, 정산 없음) · 한 사람 비용(그 사람만, 정산 없음) · 한 명이 대신 냄(나중에 정산) */
-function ecSec(t, o) {
+/* 일정 ↔ 경비 연결: 경비의 src = 'ev:'+일정 고유번호(sid). 예전 일정은 같은 제목·날짜의 경비로 찾아요 */
+const evKey = e => (e && e.sid ? 'ev:' + e.sid : '');
+function evExp(t, e) {
+  if (!e || !e.id) return null;
+  const ev = t.ev.find(x => x.id === e.id) || e,
+    k = evKey(ev);
+  return (
+    (k && t.exp.find(x => x.src === k)) ||
+    t.exp.find(x => !x.src && x.x === ev.title && x.d === ev.d) ||
+    null
+  );
+}
+function expSpec(x) {
+  if (!x) return null;
+  const mode =
+    x.mode === 'each' ? 'each' : x.split.length === 1 && x.split[0] === x.payer ? 'mine' : 'paid';
+  return {
+    a: mode === 'each' ? x.a / (x.split.length || 1) : x.a,
+    cu: x.cur,
+    mode,
+    split: x.split.slice(),
+    payer: x.payer
+  };
+}
+function ecSec(t, o, x) {
   const M = okM(t),
     multi = M.length > 1,
-    cur0 = o.cur || curs(t)[0] || 'KRW';
+    sp = o.ec || expSpec(x) || (o.cost ? { a: o.cost, cu: o.cur } : null),
+    cur0 = sp?.cu || o.cur || curs(t)[0] || 'KRW',
+    md = sp?.mode && sp.mode !== 'solo' ? sp.mode : 'each',
+    on = !!sp;
   const ppl = M.map(
     m =>
-      `<label class="ecp"><input type="checkbox" name="ecp" value="${esc(m.id)}" checked onchange="ecUpd()">${esc(mName(t, m.id))}</label>`
+      `<label class="ecp"><input type="checkbox" name="ecp" value="${esc(m.id)}" ${!sp?.split || sp.split.includes(m.id) ? 'checked' : ''} onchange="ecUpd()">${esc(mName(t, m.id))}</label>`
   ).join('');
-  const sel = `<select id="ecPay" onchange="ecUpd()">${M.map(m => `<option value="${esc(m.id)}" ${m.id === 'me' ? 'selected' : ''}>${esc(mName(t, m.id))}</option>`).join('')}</select>`;
-  return `<label class="econ"><input type="checkbox" id="eCo" onchange="ecUpd()" ${o.cost ? 'checked' : ''}>비용도 경비에 넣기</label>
- <div class="ecw" id="eCw" ${o.cost ? '' : 'hidden'}>
+  const sel = `<select id="ecPay" onchange="ecUpd()">${M.map(m => `<option value="${esc(m.id)}" ${m.id === (sp?.payer || 'me') ? 'selected' : ''}>${esc(mName(t, m.id))}</option>`).join('')}</select>`;
+  return `<label class="econ"><input type="checkbox" id="eCo" onchange="ecUpd()" ${on ? 'checked' : ''}>${x ? '경비도 함께 고치기' : '비용도 경비에 넣기'}</label>${x ? `<p class="note" style="margin:-6px 0 0">이 일정의 경비 ‘${esc(x.x)}’ ${money(x.a, x.cur)}와 연결돼 있어요. 체크를 풀고 저장하면 그 경비가 지워져요.</p>` : ''}
+ <div class="ecw" id="eCw" ${on ? '' : 'hidden'}>
   ${
     multi
       ? `<div class="seg ecm" role="radiogroup" aria-label="누가 내나요">${[
@@ -220,18 +277,19 @@ function ecSec(t, o) {
         ]
           .map(
             ([v, l], i) =>
-              `<label><input type="radio" name="ecm" value="${v}" onchange="ecUpd()" ${i === 0 ? 'checked' : ''}><span>${l}</span></label>`
+              `<label><input type="radio" name="ecm" value="${v}" onchange="ecUpd()" ${v === md ? 'checked' : ''}><span>${l}</span></label>`
           )
           .join('')}</div>`
       : ''
   }
-  <div class="form2" style="margin:0;grid-template-columns:minmax(0,1fr) 110px"><label><span id="ecAl">${multi ? '1인 요금' : '금액'}</span><input id="eC" inputmode="decimal" placeholder="0" value="${o.cost || ''}" oninput="ecUpd()"></label><label>통화<select id="eCur" onchange="ecUpd()">${['KRW', ...curs(t)].map(c => `<option ${c === cur0 ? 'selected' : ''}>${c}</option>`).join('')}</select></label></div>
+  <div class="form2" style="margin:0;grid-template-columns:minmax(0,1fr) 110px"><label><span id="ecAl">${multi ? '1인 요금' : '금액'}</span><input id="eC" inputmode="decimal" placeholder="0" value="${sp?.a ? +(+sp.a).toFixed(2) : ''}" oninput="ecUpd()"></label><label>통화<select id="eCur" onchange="ecUpd()">${['KRW', ...curs(t)].map(c => `<option ${c === cur0 ? 'selected' : ''}>${c}</option>`).join('')}</select></label></div>
   ${multi ? `<div class="lb" id="ecPw" hidden><span id="ecPl">누구의 비용인가요?</span>${sel}</div><div class="lb" id="ecSw"><span id="ecSl">누가 타나요? (각자 냄)</span><div class="ecps">${ppl}</div></div>` : ''}
   <p class="note" id="ecN" style="margin:0"></p></div>`;
 }
 function ecVal() {
   const f = $('#evF');
-  if (!f || !$('#eCo')?.checked) return null;
+  if (!f || !$('#eCo')) return null;
+  if (!$('#eCo').checked) return { off: 1 };
   const a = parseFloat(($('#eC').value || '').replace(/,/g, '')) || 0;
   if (!(a > 0)) return null;
   const mode = (f.querySelector('[name=ecm]:checked') || {}).value || 'solo',
@@ -294,9 +352,12 @@ function evForm(o, isNew) {
  <div class="newcat"><input id="ncN" placeholder="새 분류 이름" aria-label="새 분류 이름" style="flex:1"><input type="color" id="ncC" value="#16808f" aria-label="색"><button type="button" class="btn sm" data-act="addcat">분류 추가</button></div></div>
  <label>위치<input id="eL" value="${esc(o.loc || '')}" placeholder="예: 신주쿠역 동쪽 출구"></label>
  <label>메모<textarea id="eM" style="min-height:70px" placeholder="예약 번호, 준비할 것 등">${esc(o.memo || '')}</textarea></label>
- ${isNew ? ecSec(t, o) : ''}
+ ${ecSec(t, o, isNew ? null : evExp(t, o))}
  <div class="mf">${isNew ? '' : `<button type="button" class="btn dg" data-act="delev">삭제</button><span class="sp"></span>`}<button type="button" class="btn" data-act="close">취소</button><button class="btn ac">${isNew ? '추가' : '저장'}</button></div></form>`);
-  setTimeout(() => $('#eT')?.focus(), 60);
+  setTimeout(() => {
+    $('#eT')?.focus();
+    ecUpd();
+  }, 60);
 }
 /* 일정의 '지도에서 보기': 채팅 등에서 받은 지도 링크가 있으면 그 장소를 바로, 없으면 장소 이름(추천 장소는 현지 이름)+도시로 찾아요 */
 function evMap(e, s) {
@@ -641,10 +702,13 @@ onClick(31, function clickSchedule(e, b, d, t) {
     return evForm(ev, false);
   }
   if (d.act === 'delev') {
-    const id = S.ef?.id;
+    const id = S.ef?.id,
+      ev = t.ev.find(x => x.id === id),
+      lx = ev && evKey(ev) ? t.exp.find(x => x.src === evKey(ev)) : null;
     t.ev = t.ev.filter(x => x.id !== id);
+    if (lx) t.exp = t.exp.filter(x => x !== lx);
     closeM();
-    toast('일정을 지웠어요');
+    toast(lx ? '일정과 연결된 경비를 함께 지웠어요' : '일정을 지웠어요');
     return render();
   }
   if (d.act === 'addcat') {
@@ -653,16 +717,18 @@ onClick(31, function clickSchedule(e, b, d, t) {
     const k = 'c' + uid();
     t.cats = t.cats || [];
     t.cats.push({ k, n, c: $('#ncC').value });
-    const cur = {
-      ...S.ef,
-      title: $('#eT').value,
-      d: $('#eD').value,
-      s: $('#eS').value,
-      e: $('#eE').value,
-      loc: $('#eL').value,
-      memo: $('#eM').value,
-      cat: k
-    };
+    const ecv = ecVal(),
+      cur = {
+        ...S.ef,
+        title: $('#eT').value,
+        d: $('#eD').value,
+        s: $('#eS').value,
+        e: $('#eE').value,
+        loc: $('#eL').value,
+        memo: $('#eM').value,
+        cat: k,
+        ec: ecv && !ecv.off ? ecv : null
+      };
     return evForm(cur, !S.ef.id);
   }
   return NEXT;
@@ -672,7 +738,10 @@ onClick(50, function clickSchedule2(e, b, d, t) {
   if (d.act === 'ovback') {
     const q = S.pend;
     if (!q) return closeM();
-    return evForm(q.id ? { ...q.o, id: q.id } : { ...q.o, cost: q.c || '', cur: q.cu }, !q.id);
+    return evForm(
+      { ...q.o, ...(q.id ? { id: q.id } : {}), ec: q.c && !q.c.off ? q.c : null },
+      !q.id
+    );
   }
   if (d.act === 'ovok') {
     const q = S.pend;

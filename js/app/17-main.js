@@ -295,7 +295,7 @@ document.addEventListener('submit', e => {
     if (S.ef?.sp) o.sp = S.ef.sp;
     if (S.ef?.link) o.link = S.ef.link;
     const c = ecVal(),
-      cu = c ? c.cu : 'KRW',
+      cu = (c && c.cu) || 'KRW',
       id = S.ef?.id;
     if (c && (c.mode === 'each' || c.mode === 'paid') && !c.split.length)
       return toast('함께 낼 사람을 한 명 이상 고르세요');

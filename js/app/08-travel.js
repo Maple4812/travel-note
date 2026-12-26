@@ -357,7 +357,7 @@ function hotelSec(t) {
 
 /* ---------- 클릭 처리 (항공권·숙소) ----------
  * 숫자는 확인 순서예요. 작은 번호부터 차례로 확인하고, 처리했으면 NEXT가 아닌 값을 돌려줘요. */
-onClick(39, function clickTravel(e, b, d, t) {
+onClick(40, function clickTravel(e, b, d, t) {
   if (d.sort) {
     S.sort = d.sort;
     return render();
@@ -365,7 +365,7 @@ onClick(39, function clickTravel(e, b, d, t) {
   return NEXT;
 });
 
-onClick(41, function clickTravel2(e, b, d, t) {
+onClick(42, function clickTravel2(e, b, d, t) {
   if (d.apset) {
     const [k, c] = d.apset.split(':'),
       o = fpOf(t);
@@ -378,7 +378,7 @@ onClick(41, function clickTravel2(e, b, d, t) {
   return NEXT;
 });
 
-onClick(44, function clickTravel3(e, b, d, t) {
+onClick(45, function clickTravel3(e, b, d, t) {
   if (d.stp) {
     const [k, f, dl] = d.stp.split(':'),
       o = k === 'f' ? fpOf(t) : hpOf(t);

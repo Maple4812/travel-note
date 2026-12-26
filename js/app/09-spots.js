@@ -94,15 +94,103 @@ function gMatch(v, cs) {
   }
   return null;
 }
+/* 위치 찾기: 앱에 있는 장소 이름 → 일정에 붙은 지도 링크의 좌표 → OpenStreetMap에서 찾아 이 브라우저에 기억해 둔 좌표 순서로 봐요 */
+const GEOK = 'tripnote-geo-v1';
+let GEO = null;
+const geoDB = () =>
+  (GEO ??= (() => {
+    try {
+      return JSON.parse(localStorage.getItem(GEOK)) || {};
+    } catch (e) {
+      return {};
+    }
+  })());
+const geoSave = () => {
+  try {
+    localStorage.setItem(GEOK, JSON.stringify(GEO));
+  } catch (e) {}
+};
+const geoKey = (v, c) => (c + '|' + v).replace(/\s+/g, ' ').trim().toLowerCase();
+function linkLL(u) {
+  if (!u) return null;
+  const m =
+    u.match(/@(-?\d{1,2}\.\d+),(-?\d{1,3}\.\d+)/) ||
+    u.match(/!3d(-?\d{1,2}\.\d+)!4d(-?\d{1,3}\.\d+)/) ||
+    u.match(/[?&](?:q|query|ll|destination|center)=(-?\d{1,2}\.\d+),\s*(-?\d{1,3}\.\d+)/);
+  return m ? [+m[1], +m[2]] : null;
+}
+const geoText = e => (e.loc && !isU(e.loc) && e.loc.trim().length > 1 ? e.loc.trim() : '');
+// 제목(예: '점심')으로는 찾지 않아요
 function geoOf(t, e) {
   if (e.sp && SPK[e.sp]?.ll) return { ...SPK[e.sp], c: e.sp.split('#')[0] };
-  const cs = [...new Set([stopOn(t, e.d).c, ...t.stops.map(s => s.c)])];
+  const c = stopOn(t, e.d).c,
+    cs = [...new Set([c, ...t.stops.map(s => s.c)])];
   for (const v of [e.loc, e.title]) {
     if (!v || isU(v)) continue;
     const r = gMatch(v, cs);
     if (r) return r;
   }
+  const ll = linkLL(e.link || (isU(e.loc) ? e.loc : ''));
+  if (ll)
+    return {
+      ll,
+      n: e.loc && !isU(e.loc) ? e.loc : e.title,
+      lo: e.loc && !isU(e.loc) ? e.loc : e.title,
+      c
+    };
+  const v = geoText(e);
+  if (v) {
+    const r = geoDB()[geoKey(v, c)];
+    if (r && r.ll) return { ll: r.ll, n: v, lo: v, c, osm: 1 };
+  }
   return null;
+}
+/* OpenStreetMap(Nominatim) 검색: 1초에 1번, 찾은 결과와 못 찾은 결과(7일) 모두 기억해서 같은 장소는 다시 묻지 않아요 */
+const GEOP = new Set();
+let geoQ = Promise.resolve();
+function geoFill(t, d) {
+  const db = geoDB(),
+    now = Date.now(),
+    todo = [];
+  t.ev
+    .filter(e => e.d === d && e.cat !== 'fly' && e.cat !== 'move')
+    .forEach(e => {
+      if (geoOf(t, e)) return;
+      const v = geoText(e);
+      if (!v) return;
+      const s = stopOn(t, e.d),
+        k = geoKey(v, s.c),
+        r = db[k];
+      if (r && (r.ll || now - r.at < 7 * 864e5)) return;
+      if (GEOP.has(k)) return;
+      GEOP.add(k);
+      todo.push({ k, v, s });
+    });
+  if (!todo.length) return null;
+  return (geoQ = geoQ.then(async () => {
+    let found = 0;
+    for (const x of todo) {
+      const c0 = ci(x.s),
+        en = EN[x.s.c];
+      const ask = async q => {
+        const u = `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=3&accept-language=ko&viewbox=${c0.lon - 0.6},${c0.lat + 0.6},${c0.lon + 0.6},${c0.lat - 0.6}&q=${enc(q)}`;
+        const r = await fetch(u);
+        if (!r.ok) throw 0;
+        const j = await r.json();
+        await new Promise(z => setTimeout(z, 1100));
+        return j.map(o => [+o.lat, +o.lon]).find(ll => km(ll, [c0.lat, c0.lon]) <= 80);
+      };
+      try {
+        let ll = await ask(x.v);
+        if (!ll && en) ll = await ask(x.v + ' ' + en);
+        db[x.k] = ll ? { ll, at: Date.now() } : { at: Date.now() };
+        if (ll) found++;
+      } catch (e) {}
+      GEOP.delete(x.k);
+    }
+    geoSave();
+    return found;
+  }));
 }
 const km = (a, b) => {
   const R = 6371,
@@ -294,10 +382,17 @@ function rtMap(R, t) {
 }
 function routeModal(t, d) {
   S.rtd = d;
+  const gp = geoFill(t, d);
+  if (gp)
+    gp.then(n => {
+      if (n && S.rtd === d && $('#ov').classList.contains('on') && $('#md .rtlist'))
+        routeModal(t, d);
+    });
   const days = span(t.start, t.end),
     R = routeInfo(t, d),
     city = stopOn(t, d).c,
-    lk = dayLink(t, d);
+    lk = dayLink(t, d),
+    osm = R.rows.some(r => r.g && r.g.osm);
   const legH = l =>
     `<div class="rtl ${l.ub ? 'unk' : ''}">${l.ub ? '<span class="rts">사이에 위치를 모르는 일정이 있어요</span>' : ''}<a href="${esc(gdir(l.a.g.lo || l.a.g.n, l.b.g.lo || l.b.g.n, l.b.g.c))}" target="_blank" rel="noopener">${ic('pin', 13)}다음 장소까지 길찾기</a></div>`;
   let n = 0;
@@ -316,7 +411,7 @@ function routeModal(t, d) {
  ${R.pts.length ? rtMap(R, t) : ''}
  ${sg ? `<div class="rtsug"><b>${ic('pin', 15)}이 순서로 다니면 왔다 갔다 하는 길이 줄어요</b><span>${sg.order.map((x, i) => esc(x.e.title)).join(' → ')}</span>${sg.ok ? `<button class="btn sm ac" data-act="rtapply">이 순서로 바꾸기</button><small class="mut">‘${sg.moved.map(e => esc(e.title)).join('’, ‘')}’의 시간만 서로 바꿔요. 식사·숙소·예약한 일정은 그대로 둬요.</small>` : `<small class="mut">일정 길이가 달라서 바꾸면 다른 일정과 겹쳐요. 일정표에서 직접 옮겨 보세요.</small>`}</div>` : ''}
  <div class="rtlist">${body || '<p class="empty">이날은 일정이 없어요.</p>'}</div>
- ${R.unk.length ? `<p class="note">위치를 모르는 일정은 점검에서 빠져요. 추천 장소에서 넣거나, 위치에 잘 알려진 장소 이름(예: 센소지, 신주쿠)을 적으면 함께 점검돼요.</p>` : ''}
+ ${gp ? `<p class="note">${ic('pin', 13)} 위치를 모르는 일정의 장소를 지도에서 찾는 중이에요…</p>` : ''}${R.unk.length && !gp ? `<p class="note">위치를 찾지 못한 일정은 점검에서 빠져요. 위치에 정확한 장소 이름·주소를 적거나 구글 지도 링크를 붙여 넣으면 함께 점검돼요.</p>` : ''}${osm ? `<p class="note" style="font-size:11.5px">일부 위치: © OpenStreetMap 기여자</p>` : ''}
  <p class="note">${sg ? '추천 순서는 장소 사이 직선거리만 비교한 거예요. ' : ''}실제 이동 경로와 시간은 길찾기에서 확인하세요.</p>
  <div class="mf">${lk ? `<a class="btn" href="${esc(lk)}" target="_blank" rel="noopener">${ic('pin', 16)}구글 지도에서 하루 동선 보기</a>` : ''}<span class="sp"></span><button class="btn" data-act="close">닫기</button></div>`);
 }
@@ -610,7 +705,7 @@ function spAdd(t, key) {
 
 /* ---------- 클릭 처리 (추천 장소·식당·동선) ----------
  * 숫자는 확인 순서예요. 작은 번호부터 차례로 확인하고, 처리했으면 NEXT가 아닌 값을 돌려줘요. */
-onClick(62, function clickSpots(e, b, d, t) {
+onClick(63, function clickSpots(e, b, d, t) {
   if (d.act === 'rtapply') {
     const R = routeInfo(t, S.rtd),
       sg = R.sug;
@@ -674,7 +769,7 @@ onClick(62, function clickSpots(e, b, d, t) {
   return NEXT;
 });
 
-onClick(71, function clickSpots2(e, b, d, t) {
+onClick(72, function clickSpots2(e, b, d, t) {
   if (d.act === 'foodev') {
     const day =
       S.focus && S.focus >= t.start && S.focus <= t.end ? S.focus : span(t.start, t.end)[0];

@@ -300,7 +300,7 @@ function tripView() {
   }
   const vw = t.role === 'viewer' && window.TN_AUTH && S.user ? viewerNote(t) : '';
   if (S.sec)
-    return `<div class="wrap dt">${vw}<div class="dlay">${subNav(t)}<div class="dmain">${detail(t)}</div></div></div>`;
+    return `<div class="dlay">${subNav(t)}<div class="wrap dt dmain">${vw}${detail(t)}</div></div>`;
   RP = [
     { n: '서울', s: 'ICN', d: t.start },
     ...t.stops.map(s => ({ n: s.c, s: `${diff(s.from, s.to)}박`, d: s.from, c: ci(s).cl })),

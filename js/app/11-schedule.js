@@ -111,29 +111,6 @@ const until = m =>
   m < 60 ? `${m}분` : `${Math.floor(m / 60)}시간${m % 60 ? ' ' + (m % 60) + '분' : ''}`;
 const gdir = (a, b, c) =>
   `https://www.google.com/maps/dir/?api=1&origin=${enc(a + ' ' + c)}&destination=${enc(b + ' ' + c)}&travelmode=transit`;
-function gaps(t, es, city) {
-  const L = es.slice().sort((a, b) => tm(a.s) - tm(b.s));
-  let out = '';
-  for (let i = 0; i < L.length - 1; i++) {
-    const a = L[i],
-      b = L[i + 1],
-      g = tm(b.s) - tm(a.e);
-    if (g < 0 || g > 240) continue;
-    const al = (a.loc2 || a.loc || '').trim(),
-      bl = (b.loc || '').trim();
-    const diffLoc = al && bl && !isU(al) && !isU(bl) && al !== bl;
-    if (!diffLoc) continue;
-    const soft = b.cat === 'stay' && b.auto;
-    if (soft && g < 20) continue;
-    const topBar = (tm(a.e) / 30) * RH,
-      h = (g / 30) * RH;
-    if (g < 20)
-      out += `<a class="gapw" style="top:${topBar - 8}px" href="${esc(gdir(al, bl, city))}" target="_blank" rel="noopener" title="‘${esc(a.title)}’에서 ‘${esc(b.title)}’까지 이동 시간이 ${g ? g + '분뿐이에요' : '없어요'} · 눌러서 길찾기">!</a>`;
-    else
-      out += `<a class="gap ${g < 30 ? 'tight' : ''}" style="top:${topBar}px;height:${h}px" href="${esc(gdir(al, bl, city))}" target="_blank" rel="noopener" title="${esc(al)} → ${esc(bl)} 길찾기"><span>${ic('pin', 12)}길찾기 · ${g < 30 ? until(g) + '뿐' : '여유 ' + until(g)}</span></a>`;
-  }
-  return out;
-}
 function sched(t, days) {
   const vis = t.ev.filter(e => !S.hide.has(e.cat));
   const NI = nowInfo(t),
@@ -179,7 +156,7 @@ function sched(t, days) {
         })
         .join(
           ''
-        )}${gaps(t, de, stopOn(t, d).c)}${d === NI.d ? `<div class="now" style="top:${(nm / 30) * RH}px"></div>` : ''}</div>`;
+        )}${d === NI.d ? `<div class="now" style="top:${(nm / 30) * RH}px"></div>` : ''}</div>`;
     })
     .join('');
   const vi = days.indexOf(S.vday);
@@ -189,7 +166,7 @@ function sched(t, days) {
       : '';
   return `<div class="dh"><h2>일정표</h2><div class="seg"><button class="${sv === 'day' ? 'on' : ''}" data-sv="day">하루</button><button class="${sv === 'week' ? 'on' : ''}" data-sv="week">전체</button></div><button class="btn sm" data-route="${sv === 'day' ? S.vday : S.focus && days.includes(S.focus) ? S.focus : days[0]}">${ic('pin', 16)}동선 보기</button><button class="btn sm ac" data-act="newev">${ic('plus', 16)}일정 추가</button></div>
  <div class="legend">${legend}</div>${dnav}
- <div class="hint" id="hint">빈 칸을 눌러 시작 시간, 다른 빈 칸을 눌러 끝 시간을 고르면 일정이 만들어져요. 일정은 끌어서 옮기고, PC에서는 위아래 끝을 끌어 길이를 바꿀 수 있어요(휴대폰은 길게 눌러 옮기기). 장소가 다른 일정 사이에는 이동 시간과 길찾기가 표시돼요. 모든 시간은 그 도시의 현지 시간이에요.</div>
+ <div class="hint" id="hint">빈 칸을 눌러 시작 시간, 다른 빈 칸을 눌러 끝 시간을 고르면 일정이 만들어져요. 일정은 끌어서 옮기고, PC에서는 위아래 끝을 끌어 길이를 바꿀 수 있어요(휴대폰은 길게 눌러 옮기기). 모든 시간은 그 도시의 현지 시간이에요.</div>
  <div class="ttw ${sv === 'day' ? 'one' : ''}" id="ttw"><div class="ttg" style="--n:${shown.length}"><div class="tc0"></div>${head}<div class="axis">${axis}</div>${cols}</div></div>`;
 }
 function evForm(o, isNew) {

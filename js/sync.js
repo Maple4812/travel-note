@@ -268,7 +268,8 @@
       paid_on: x.d || null, // 비어 있으면 사전 결제
       method: x.pm === 'card' || x.pm === 'cash' ? x.pm : null,
       settled: !!x.done,
-      source: x.src || null
+      source: x.src || null,
+      split_mode: x.mode === 'each' ? 'each' : null // 'each' = 각자 냄 (정산 없음)
     };
   }
   const expHash = x =>
@@ -298,6 +299,8 @@
     else delete x.done;
     if (r.source) x.src = r.source;
     else delete x.src;
+    if (r.split_mode === 'each') x.mode = 'each';
+    else delete x.mode;
     return x;
   }
 

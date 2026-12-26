@@ -294,9 +294,11 @@ document.addEventListener('submit', e => {
     };
     if (S.ef?.sp) o.sp = S.ef.sp;
     if (S.ef?.link) o.link = S.ef.link;
-    const c = parseFloat(($('#eC')?.value || '').replace(/,/g, '')) || 0,
-      cu = $('#eCur')?.value || 'KRW',
+    const c = ecVal(),
+      cu = c ? c.cu : 'KRW',
       id = S.ef?.id;
+    if (c && (c.mode === 'each' || c.mode === 'paid') && !c.split.length)
+      return toast('함께 낼 사람을 한 명 이상 고르세요');
     const ov = t.ev.filter(
       x => x.id !== id && x.d === o.d && tm(x.s) < tm(o.e) && tm(x.e) > tm(o.s)
     );

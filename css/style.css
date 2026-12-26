@@ -3223,6 +3223,94 @@ body.ldrag {
   text-decoration: none;
   box-shadow: 0 0 0 2px var(--bg);
 }
+.econ {
+  display: flex !important;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.econ input {
+  width: 18px;
+  height: 18px;
+  min-height: 0;
+  padding: 0;
+  margin: 0;
+  flex: none;
+  accent-color: var(--ac);
+  box-shadow: none;
+}
+.ecw {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--ac) 3%, var(--card));
+}
+.ecw[hidden],
+.ecw [hidden] {
+  display: none !important;
+}
+.ecm {
+  display: flex;
+  flex-wrap: wrap;
+}
+.ecm label {
+  display: flex;
+  cursor: pointer;
+  margin: 0;
+}
+.ecm input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.ecm span {
+  padding: 6px 12px;
+  border-radius: 8px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--mut);
+}
+.ecm input:checked + span {
+  background: var(--card);
+  color: var(--ink);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+}
+.ecm input:focus-visible + span {
+  outline: 2px solid var(--ac);
+}
+.ecps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.ecp {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border: 1px solid var(--line);
+  border-radius: 99px;
+  font-size: 13.5px;
+  cursor: pointer;
+  margin: 0;
+}
+.ecp input {
+  margin: 0;
+  accent-color: var(--ac);
+  width: 16px;
+  height: 16px;
+  min-height: 0;
+  padding: 0;
+  flex: none;
+  box-shadow: none;
+}
+.ecp:has(input:checked) {
+  border-color: color-mix(in srgb, var(--ac) 50%, var(--line));
+  background: color-mix(in srgb, var(--ac) 8%, transparent);
+}
 .tbk {
   flex: none;
 }

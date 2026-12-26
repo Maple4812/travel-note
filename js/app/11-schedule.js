@@ -24,17 +24,19 @@ function saveEv(t, o, c, cu, id) {
     toast('일정을 고쳤어요');
   } else {
     t.ev.push({ id: uid(), ...o });
-    if (c > 0) {
-      t.exp.push({
-        id: uid(),
-        x: o.title,
-        a: c,
-        cur: cu,
-        payer: 'me',
-        split: okM(t).map(m => m.id),
-        cat: EV2EX[o.cat] || '기타',
-        d: o.d
-      });
+    if (c && c.a > 0) {
+      const x = { id: uid(), x: o.title, cur: c.cu, cat: EV2EX[o.cat] || '기타', d: o.d };
+      if (c.mode === 'each')
+        Object.assign(x, {
+          a: c.a * c.split.length,
+          payer: c.split.includes('me') ? 'me' : c.split[0],
+          split: c.split,
+          mode: 'each'
+        });
+      else if (c.mode === 'mine') Object.assign(x, { a: c.a, payer: c.payer, split: [c.payer] });
+      else if (c.mode === 'paid') Object.assign(x, { a: c.a, payer: c.payer, split: c.split });
+      else Object.assign(x, { a: c.a, payer: 'me', split: okM(t).map(m => m.id) });
+      t.exp.push(x);
       toastS('일정과 경비를 함께 추가했어요', o);
     } else toastS('일정을 추가했어요', o);
   }
@@ -196,6 +198,84 @@ function sched(t, days) {
  <div class="hint" id="hint">빈 칸을 눌러 시작 시간, 다른 빈 칸을 눌러 끝 시간을 고르면 일정이 만들어져요. 일정은 끌어서 옮기고, PC에서는 위아래 끝을 끌어 길이를 바꿀 수 있어요(휴대폰은 길게 눌러 옮기기). ‘이동 시간 보기’를 켜면 장소가 다른 일정 사이에 이동 시간과 길찾기가 나와요. 모든 시간은 그 도시의 현지 시간이에요.</div>
  <div class="ttw ${sv === 'day' ? 'one' : ''}" id="ttw"><div class="ttg" style="--n:${shown.length}"><div class="tc0"></div>${head}<div class="axis">${axis}</div>${cols}</div></div>`;
 }
+/* 일정의 비용: 기본은 꺼져 있고, 켜면 경비에 함께 넣어요.
+   각자 냄(1인 요금 × 사람 수, 정산 없음) · 한 사람 비용(그 사람만, 정산 없음) · 한 명이 대신 냄(나중에 정산) */
+function ecSec(t, o) {
+  const M = okM(t),
+    multi = M.length > 1,
+    cur0 = o.cur || curs(t)[0] || 'KRW';
+  const ppl = M.map(
+    m =>
+      `<label class="ecp"><input type="checkbox" name="ecp" value="${esc(m.id)}" checked onchange="ecUpd()">${esc(mName(t, m.id))}</label>`
+  ).join('');
+  const sel = `<select id="ecPay" onchange="ecUpd()">${M.map(m => `<option value="${esc(m.id)}" ${m.id === 'me' ? 'selected' : ''}>${esc(mName(t, m.id))}</option>`).join('')}</select>`;
+  return `<label class="econ"><input type="checkbox" id="eCo" onchange="ecUpd()" ${o.cost ? 'checked' : ''}>비용도 경비에 넣기</label>
+ <div class="ecw" id="eCw" ${o.cost ? '' : 'hidden'}>
+  ${
+    multi
+      ? `<div class="seg ecm" role="radiogroup" aria-label="누가 내나요">${[
+          ['each', '각자 냄'],
+          ['mine', '한 사람 비용'],
+          ['paid', '한 명이 대신 냄']
+        ]
+          .map(
+            ([v, l], i) =>
+              `<label><input type="radio" name="ecm" value="${v}" onchange="ecUpd()" ${i === 0 ? 'checked' : ''}><span>${l}</span></label>`
+          )
+          .join('')}</div>`
+      : ''
+  }
+  <div class="form2" style="margin:0;grid-template-columns:minmax(0,1fr) 110px"><label><span id="ecAl">${multi ? '1인 요금' : '금액'}</span><input id="eC" inputmode="decimal" placeholder="0" value="${o.cost || ''}" oninput="ecUpd()"></label><label>통화<select id="eCur" onchange="ecUpd()">${['KRW', ...curs(t)].map(c => `<option ${c === cur0 ? 'selected' : ''}>${c}</option>`).join('')}</select></label></div>
+  ${multi ? `<div class="lb" id="ecPw" hidden><span id="ecPl">누구의 비용인가요?</span>${sel}</div><div class="lb" id="ecSw"><span id="ecSl">누가 타나요? (각자 냄)</span><div class="ecps">${ppl}</div></div>` : ''}
+  <p class="note" id="ecN" style="margin:0"></p></div>`;
+}
+function ecVal() {
+  const f = $('#evF');
+  if (!f || !$('#eCo')?.checked) return null;
+  const a = parseFloat(($('#eC').value || '').replace(/,/g, '')) || 0;
+  if (!(a > 0)) return null;
+  const mode = (f.querySelector('[name=ecm]:checked') || {}).value || 'solo',
+    split = [...f.querySelectorAll('[name=ecp]:checked')].map(x => x.value),
+    payer = $('#ecPay')?.value || 'me';
+  return { a, cu: $('#eCur').value, mode, split, payer };
+}
+function ecUpd() {
+  const on = $('#eCo')?.checked,
+    w = $('#eCw');
+  if (!w) return;
+  w.hidden = !on;
+  if (!on) return;
+  const t = T(),
+    f = $('#evF'),
+    mode = (f.querySelector('[name=ecm]:checked') || {}).value,
+    a = parseFloat(($('#eC').value || '').replace(/,/g, '')) || 0,
+    cu = $('#eCur').value;
+  const n = f.querySelectorAll('[name=ecp]:checked').length,
+    pw = $('#ecPw'),
+    sw = $('#ecSw'),
+    al = $('#ecAl'),
+    N = $('#ecN');
+  if (!mode) {
+    N.textContent = '경비 내역에 함께 추가돼요.';
+    return;
+  }
+  pw.hidden = mode === 'each';
+  sw.hidden = mode === 'mine';
+  al.textContent = mode === 'each' ? '1인 요금' : mode === 'mine' ? '금액' : '총 금액';
+  $('#ecPl').textContent = mode === 'mine' ? '누구의 비용인가요?' : '누가 냈나요?';
+  $('#ecSl').textContent =
+    mode === 'each' ? '누가 내나요? (각자 냄)' : '누구 몫인가요? (나눌 사람)';
+  const p = $('#ecPay')?.selectedOptions[0]?.textContent || '';
+  N.textContent = !a
+    ? ''
+    : mode === 'each'
+      ? `${n}명이 각자 ${money(a, cu)}씩 · 경비 합계 ${money(a * n, cu)} · 정산할 돈 없음`
+      : mode === 'mine'
+        ? `${p}만의 비용 ${money(a, cu)} · 정산할 돈 없음`
+        : n
+          ? `${p}이(가) ${money(a, cu)}을 냄 · ${n}명이 1인 ${money(a / n, cu)}씩 · 나중에 정산`
+          : '나눌 사람을 골라 주세요';
+}
 function evForm(o, isNew) {
   const t = T(),
     days = span(t.start, t.end);
@@ -214,7 +294,7 @@ function evForm(o, isNew) {
  <div class="newcat"><input id="ncN" placeholder="새 분류 이름" aria-label="새 분류 이름" style="flex:1"><input type="color" id="ncC" value="#16808f" aria-label="색"><button type="button" class="btn sm" data-act="addcat">분류 추가</button></div></div>
  <label>위치<input id="eL" value="${esc(o.loc || '')}" placeholder="예: 신주쿠역 동쪽 출구"></label>
  <label>메모<textarea id="eM" style="min-height:70px" placeholder="예약 번호, 준비할 것 등">${esc(o.memo || '')}</textarea></label>
- ${isNew ? `<div class="form2" style="margin:0;grid-template-columns:minmax(0,1fr) 110px"><label>비용 (선택)<input id="eC" inputmode="decimal" placeholder="0" value="${o.cost || ''}"></label><label>통화<select id="eCur">${['KRW', ...curs(t)].map(c => `<option ${c === o.cur ? 'selected' : ''}>${c}</option>`).join('')}</select></label></div><p class="note" style="margin:0">비용을 적으면 경비 내역에도 함께 추가돼요.</p>` : ''}
+ ${isNew ? ecSec(t, o) : ''}
  <div class="mf">${isNew ? '' : `<button type="button" class="btn dg" data-act="delev">삭제</button><span class="sp"></span>`}<button type="button" class="btn" data-act="close">취소</button><button class="btn ac">${isNew ? '추가' : '저장'}</button></div></form>`);
   setTimeout(() => $('#eT')?.focus(), 60);
 }

@@ -379,7 +379,7 @@ function xfers(t) {
   const bal = {};
   t.members.forEach(m => (bal[m.id] = 0));
   t.exp
-    .filter(e => !e.done && e.split.length)
+    .filter(e => !e.done && e.split.length && e.mode !== 'each')
     .forEach(e => {
       const k = toK(e.a, e.cur),
         each = k / e.split.length;

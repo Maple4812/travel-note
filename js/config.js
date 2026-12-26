@@ -11,6 +11,6 @@
  */
 window.TN_CONFIG = {
   supabaseUrl: 'https://rwarstylabgwavdvxsqn.supabase.co',
-  supabaseKey: 'sb_publishable_tVCC-38bUZ-IjkNYcCm_og_5Q4F9oz_'
+  supabaseKey: 'sb_publishable_tVCC-38bUZ-IjkNYcCm_og_5Q4F9oz_',
   mapsKey: 'AIzaSyC3bbS33hMKINu0_tT26XscXO8wmGHdJ8Y'
 };

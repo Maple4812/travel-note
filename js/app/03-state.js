@@ -442,6 +442,23 @@ const secList = t =>
         'docs'
       ]
   ).map(k => SECM[k]);
+/* 항목 화면 왼쪽의 세로 메뉴 (상단 가로 메뉴와 같은 순서·묶음). 넓은 화면에서만 보이고, 좁으면 가로 메뉴를 써요 */
+const subNav = t => {
+  const have = new Map(secList(t).map(s => [s[0], s])),
+    k = S.sec || '';
+  return `<nav class="snav" aria-label="${esc(t.title)} 항목"><div class="snt">${esc(t.title)}</div><button class="tsi ${k === '' ? 'on' : ''}" data-sec="" ${k === '' ? 'aria-current="page"' : ''}>${ic('grid', 15)}대시보드</button>${TGRP.map(
+    g =>
+      g
+        .filter(x => have.has(x))
+        .map(x => {
+          const s = have.get(x);
+          return `<button class="tsi ${x === k ? 'on' : ''}" data-sec="${x}" ${x === k ? 'aria-current="page"' : ''}>${ic(s[2], 15)}<span>${s[1]}</span></button>`;
+        })
+        .join('')
+  )
+    .filter(Boolean)
+    .join('<i class="tsis"></i>')}</nav>`;
+};
 const setSec = s => {
   S.sec = s;
   S.tts = null;

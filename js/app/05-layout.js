@@ -292,7 +292,7 @@ onClick(11, function clickLayout(e, b, d, t) {
   return NEXT;
 });
 
-onClick(14, function clickLayout2(e, b, d, t) {
+onClick(15, function clickLayout2(e, b, d, t) {
   if (d.act === 'side') {
     S.mob ? $('#app').classList.toggle('mopen') : $('#app').classList.toggle('closed');
     setTimeout(drawRoute, 340);
@@ -301,7 +301,7 @@ onClick(14, function clickLayout2(e, b, d, t) {
   return NEXT;
 });
 
-onClick(35, function clickLayout3(e, b, d, t) {
+onClick(36, function clickLayout3(e, b, d, t) {
   if (d.tabsc) {
     const tb = $('#tabs');
     tb?.scrollBy({ left: +d.tabsc * Math.max(160, tb.clientWidth * 0.6), behavior: 'smooth' });
@@ -310,7 +310,7 @@ onClick(35, function clickLayout3(e, b, d, t) {
   return NEXT;
 });
 
-onClick(38, function clickLayout4(e, b, d, t) {
+onClick(39, function clickLayout4(e, b, d, t) {
   if (d.sec !== undefined) {
     if (S.tabDrag && b.closest('#tabs')) return;
     const sw = S.view === 'trip' && !!S.sec && !!d.sec;

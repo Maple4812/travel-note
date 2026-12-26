@@ -424,7 +424,7 @@ document.addEventListener('pointermove', e => {
 
 /* ---------- 클릭 처리 (실제 환율·날씨) ----------
  * 숫자는 확인 순서예요. 작은 번호부터 차례로 확인하고, 처리했으면 NEXT가 아닌 값을 돌려줘요. */
-onClick(59, function clickLive(e, b, d, t) {
+onClick(60, function clickLive(e, b, d, t) {
   if (d.fxc) {
     S.fxc = d.fxc;
     S.ks = 1;

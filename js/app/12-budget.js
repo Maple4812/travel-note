@@ -77,26 +77,7 @@ function budget(t) {
  <div class="twocol"><div>`;
   if (!solo) {
     h += `<h3 style="font-size:19px">최종 정산</h3><p class="mut" style="font-size:14px">정산 완료하지 않은 모든 내역을 합쳐, 보내는 횟수가 가장 적도록 정리했어요.</p><div class="xfer">${xs.length ? xs.map(x => `<div><span class="who">${avatar(t, t.members.find(m => m.id === x.from) || { id: x.from })}${esc(mName(t, x.from))} <span class="mut">→</span> ${avatar(t, t.members.find(m => m.id === x.to) || { id: x.to })}${esc(mName(t, x.to))}</span><b>${fm(x.k)}</b></div>`).join('') : '<p class="empty">모두 정산됐어요.</p>'}</div>
-  <div class="sec" style="margin-top:20px"><h3 style="font-size:17px">사람별</h3><div class="rows" style="margin-top:6px">${ok
-    .map(m => {
-      const paid = t.exp.reduce(
-        (a, e) =>
-          a +
-          (e.mode === 'each'
-            ? e.split.includes(m.id)
-              ? toK(e.a, e.cur) / e.split.length
-              : 0
-            : e.payer === m.id
-              ? toK(e.a, e.cur)
-              : 0),
-        0
-      );
-      const share = t.exp
-        .filter(e => e.split.includes(m.id))
-        .reduce((a, e) => a + toK(e.a, e.cur) / e.split.length, 0);
-      return `<div><span>${esc(mName(t, m.id))}</span><span class="mut nw">낸 돈 ${fm(paid)} · 내 몫 ${fm(share)}</span></div>`;
-    })
-    .join('')}</div></div>`;
+  <div class="sec" style="margin-top:20px"><h3 style="font-size:17px">사람별</h3><p class="mut" style="font-size:13px;margin:2px 0 8px">이름을 누르면 그 사람이 쓴 내역을 볼 수 있어요.</p><div class="ppl">${ok.map(m => personCard(t, m, xs, fm)).join('')}</div></div>`;
   }
   h += `<div class="${solo ? '' : 'sec'}" style="${solo ? '' : 'margin-top:20px'}"><h3 style="font-size:17px">분류별</h3><div class="ecat">${byCat.map(x => `<div style="--c:${x.c}"><span>${x.n}</span><div class="bar"><i style="width:${(x.k / mx) * 100}%"></i></div><span class="num nw">${fm(x.k)}</span></div>`).join('') || '<p class="empty">아직 내역이 없어요.</p>'}</div></div>`;
   h += `<form class="efrm" id="expF"><h3 style="font-size:17px;margin-bottom:8px">내역 추가</h3><div class="g"><input id="eX" placeholder="항목 (예: 라멘 저녁)" required aria-label="항목"><input id="eA" inputmode="decimal" placeholder="금액" required aria-label="금액"><select id="eCu" aria-label="통화">${cs.map(c => `<option ${c === S.bc ? 'selected' : ''}>${c}</option>`).join('')}</select></div>
@@ -125,7 +106,7 @@ function budget(t) {
 
 /* ---------- 클릭 처리 (경비) ----------
  * 숫자는 확인 순서예요. 작은 번호부터 차례로 확인하고, 처리했으면 NEXT가 아닌 값을 돌려줘요. */
-onClick(41, function clickBudget(e, b, d, t) {
+onClick(42, function clickBudget(e, b, d, t) {
   if (d.bc) {
     S.bc = d.bc;
     return render();
@@ -133,7 +114,7 @@ onClick(41, function clickBudget(e, b, d, t) {
   return NEXT;
 });
 
-onClick(95, function clickBudget2(e, b, d, t) {
+onClick(96, function clickBudget2(e, b, d, t) {
   if (d.xdone) {
     const x = t.exp.find(q => q.id === d.xdone);
     x.done = !x.done;
@@ -144,7 +125,7 @@ onClick(95, function clickBudget2(e, b, d, t) {
   return NEXT;
 });
 
-onClick(97, function clickBudget3(e, b, d, t) {
+onClick(98, function clickBudget3(e, b, d, t) {
   if (d.dx) {
     if (!d.ok) {
       const x = t.exp.find(y => y.id === d.dx);

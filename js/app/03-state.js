@@ -446,7 +446,7 @@ const secList = t =>
 const subNav = t => {
   const have = new Map(secList(t).map(s => [s[0], s])),
     k = S.sec || '';
-  return `<nav class="snav" aria-label="${esc(t.title)} 항목"><div class="snt">${esc(t.title)}</div><button class="tsi ${k === '' ? 'on' : ''}" data-sec="" ${k === '' ? 'aria-current="page"' : ''}>${ic('grid', 15)}대시보드</button>${TGRP.map(
+  return `<nav class="snav" aria-label="${esc(t.title)} 항목"><button class="snt" data-sec="" title="대시보드로">${ic('back', 14)}<span>${esc(t.title)}</span></button>${TGRP.map(
     g =>
       g
         .filter(x => have.has(x))

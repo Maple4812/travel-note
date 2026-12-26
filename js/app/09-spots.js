@@ -705,7 +705,7 @@ function spAdd(t, key) {
 
 /* ---------- 클릭 처리 (추천 장소·식당·동선) ----------
  * 숫자는 확인 순서예요. 작은 번호부터 차례로 확인하고, 처리했으면 NEXT가 아닌 값을 돌려줘요. */
-onClick(63, function clickSpots(e, b, d, t) {
+onClick(64, function clickSpots(e, b, d, t) {
   if (d.act === 'rtapply') {
     const R = routeInfo(t, S.rtd),
       sg = R.sug;
@@ -769,7 +769,7 @@ onClick(63, function clickSpots(e, b, d, t) {
   return NEXT;
 });
 
-onClick(72, function clickSpots2(e, b, d, t) {
+onClick(73, function clickSpots2(e, b, d, t) {
   if (d.act === 'foodev') {
     const day =
       S.focus && S.focus >= t.start && S.focus <= t.end ? S.focus : span(t.start, t.end)[0];

@@ -410,7 +410,7 @@ function xfers(t) {
 
 /* ---------- 클릭 처리 (여행 대시보드) ----------
  * 숫자는 확인 순서예요. 작은 번호부터 차례로 확인하고, 처리했으면 NEXT가 아닌 값을 돌려줘요. */
-onClick(19, function clickDashboard(e, b, d, t) {
+onClick(20, function clickDashboard(e, b, d, t) {
   if (d.act === 'simon') {
     S.sim = { d: t.start, m: 630 };
     S.ks = 0;
@@ -437,7 +437,7 @@ onClick(19, function clickDashboard(e, b, d, t) {
   return NEXT;
 });
 
-onClick(36, function clickDashboard2(e, b, d, t) {
+onClick(37, function clickDashboard2(e, b, d, t) {
   if (S.lay && b.closest('#cgrid .card')) return;
   if (d.fav || d.fold) {
     const key = d.fav ? 'cardFav' : 'cardFold',
@@ -463,7 +463,7 @@ onClick(36, function clickDashboard2(e, b, d, t) {
   return NEXT;
 });
 
-onClick(39, function clickDashboard3(e, b, d, t) {
+onClick(40, function clickDashboard3(e, b, d, t) {
   if (d.calday) {
     setSec('sched');
     S.focus = d.calday;
@@ -473,12 +473,12 @@ onClick(39, function clickDashboard3(e, b, d, t) {
   return NEXT;
 });
 
-onClick(58, function clickDashboard4(e, b, d, t) {
+onClick(59, function clickDashboard4(e, b, d, t) {
   if (d.route) return routeModal(t, d.route);
   return NEXT;
 });
 
-onClick(62, function clickDashboard5(e, b, d, t) {
+onClick(63, function clickDashboard5(e, b, d, t) {
   if (d.lay) {
     if (d.lay === 'on') {
       S.lay = true;

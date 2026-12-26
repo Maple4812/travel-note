@@ -403,6 +403,54 @@ function freeAt(t, d, dur) {
   }
   return 600;
 }
+/* 사람별 쓴 돈: 내 몫(쓴 돈)·낸 돈·정산 남은 돈, 누르면 분류별·항목별 내역 */
+const pAmt = (m, e) => (e.split.includes(m.id) ? toK(e.a, e.cur) / e.split.length : 0);
+function personCard(t, m, xs, fm) {
+  const mine = t.exp.filter(e => e.split.includes(m.id)),
+    share = mine.reduce((a, e) => a + pAmt(m, e), 0);
+  const paid = t.exp.reduce(
+    (a, e) => a + (e.mode === 'each' ? pAmt(m, e) : e.payer === m.id ? toK(e.a, e.cur) : 0),
+    0
+  );
+  const recv = xs.filter(x => x.to === m.id).reduce((a, x) => a + x.k, 0),
+    send = xs.filter(x => x.from === m.id).reduce((a, x) => a + x.k, 0);
+  const cats = ECATS.map(([n, c]) => ({
+    n,
+    c,
+    k: mine.filter(e => e.cat === n).reduce((a, e) => a + pAmt(m, e), 0)
+  }))
+    .filter(x => x.k > 0)
+    .sort((a, b) => b.k - a.k);
+  const open = (S.pOpen || new Set()).has(m.id);
+  const tag = e =>
+    e.mode === 'each'
+      ? '각자 냄'
+      : e.split.length === 1 && e.payer === m.id
+        ? '혼자 씀'
+        : e.payer === m.id
+          ? `내가 냄 · ${e.split.length}명`
+          : `${esc(mName(t, e.payer))} 냄 · ${e.split.length}명`;
+  return `<div class="pcd ${open ? 'open' : ''}"><button type="button" class="pch" data-popen="${esc(m.id)}" aria-expanded="${open}">${avatar(t, m)}<span class="pcn"><b>${esc(mName(t, m.id))}</b><small>낸 돈 ${fm(paid)}${recv > 0.5 ? ` · <em class="pr">받을 돈 ${fm(recv)}</em>` : send > 0.5 ? ` · <em class="ps">보낼 돈 ${fm(send)}</em>` : ' · 정산 끝'}</small></span><span class="pct"><small>쓴 돈</small><b class="num">${fm(share)}</b></span><svg class="pchev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></button>
+ ${cats.length ? `<div class="pbar" aria-hidden="true">${cats.map(x => `<i style="flex:${x.k};background:${x.c}" title="${x.n}"></i>`).join('')}</div>` : ''}
+ ${
+   open
+     ? `<div class="pdt">${cats.length ? `<div class="pcats">${cats.map(x => `<span><i style="background:${x.c}"></i>${x.n} <b>${fm(x.k)}</b> <small>${Math.round((x.k / share) * 100)}%</small></span>`).join('')}</div>` : ''}
+  ${
+    mine.length
+      ? `<div class="pls2">${mine
+          .slice()
+          .sort((a, b) => (a.d || '').localeCompare(b.d || ''))
+          .map(e => {
+            const k = pAmt(m, e),
+              o = e.a / e.split.length;
+            return `<div class="pli"><span class="pld">${!e.d || e.d < t.start ? '사전' : md(e.d)}</span><span class="plt"><b>${esc(e.x)}</b><small><i class="pdot" style="background:${(ECATS.find(c => c[0] === e.cat) || [, '#999'])[1]}"></i>${e.cat} · ${tag(e)}${e.done ? ' · 정산 완료' : ''}</small></span><span class="pla num">${money(o, e.cur)}${e.cur !== S.bc ? `<small>≈ ${fm(k)}</small>` : ''}</span></div>`;
+          })
+          .join('')}</div>`
+      : '<p class="empty">아직 이 사람 몫의 내역이 없어요.</p>'
+  }</div>`
+     : ''
+ }</div>`;
+}
 function fdur(t, d0, a0, z1, z2, d) {
   if (!d0 || !a0) return null;
   const o1 = tzOff(z1, d),
@@ -691,7 +739,7 @@ function endRz(apply) {
 
 /* ---------- 클릭 처리 (일정표) ----------
  * 숫자는 확인 순서예요. 작은 번호부터 차례로 확인하고, 처리했으면 NEXT가 아닌 값을 돌려줘요. */
-onClick(31, function clickSchedule(e, b, d, t) {
+onClick(32, function clickSchedule(e, b, d, t) {
   if (d.act === 'newev') {
     const day = S.focus || span(t.start, t.end)[0];
     const m = freeAt(t, day, 60);
@@ -734,7 +782,7 @@ onClick(31, function clickSchedule(e, b, d, t) {
   return NEXT;
 });
 
-onClick(50, function clickSchedule2(e, b, d, t) {
+onClick(51, function clickSchedule2(e, b, d, t) {
   if (d.act === 'ovback') {
     const q = S.pend;
     if (!q) return closeM();
@@ -751,7 +799,7 @@ onClick(50, function clickSchedule2(e, b, d, t) {
   return NEXT;
 });
 
-onClick(73, function clickSchedule3(e, b, d, t) {
+onClick(74, function clickSchedule3(e, b, d, t) {
   if (d.hide) {
     S.hide.has(d.hide) ? S.hide.delete(d.hide) : S.hide.add(d.hide);
     return render();
@@ -772,7 +820,7 @@ onClick(73, function clickSchedule3(e, b, d, t) {
   return NEXT;
 });
 
-onClick(86, function clickSchedule4(e, b, d, t) {
+onClick(87, function clickSchedule4(e, b, d, t) {
   if (d.evdur) {
     const ev = t.ev.find(x => x.id === S.ef?.id);
     if (!ev) return;

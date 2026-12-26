@@ -292,7 +292,7 @@ async function viewDoc(id) {
 
 /* ---------- 클릭 처리 (준비물·여행 문서) ----------
  * 숫자는 확인 순서예요. 작은 번호부터 차례로 확인하고, 처리했으면 NEXT가 아닌 값을 돌려줘요. */
-onClick(17, function clickPackDocs(e, b, d, t) {
+onClick(18, function clickPackDocs(e, b, d, t) {
   if (d.act === 'packsug') return packModal(t);
   if (d.act === 'packadd') {
     const sel = [...document.querySelectorAll('[name=ps]:checked')].map(x => S.ps[+x.value]);
@@ -305,12 +305,12 @@ onClick(17, function clickPackDocs(e, b, d, t) {
   return NEXT;
 });
 
-onClick(76, function clickPackDocs2(e, b, d, t) {
+onClick(77, function clickPackDocs2(e, b, d, t) {
   if (d.docv) return viewDoc(d.docv);
   return NEXT;
 });
 
-onClick(82, function clickPackDocs3(e, b, d, t) {
+onClick(83, function clickPackDocs3(e, b, d, t) {
   if (d.docdel) {
     return modal(
       `<h3>이 문서를 지울까요?</h3><p class="mut">이 기기에서 완전히 지워지고 되돌릴 수 없어요.</p><div class="mf"><button class="btn" data-act="close">취소</button><button class="btn ac" style="background:var(--red);border-color:var(--red)" data-docdel2="${d.docdel}">지우기</button></div>`
@@ -327,7 +327,7 @@ onClick(82, function clickPackDocs3(e, b, d, t) {
   return NEXT;
 });
 
-onClick(98, function clickPackDocs4(e, b, d, t) {
+onClick(99, function clickPackDocs4(e, b, d, t) {
   if (d.dp) {
     t.pack.splice(+d.dp, 1);
     return render();

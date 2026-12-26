@@ -305,7 +305,7 @@ document.addEventListener('keydown', e => {
 
 /* ---------- 클릭 처리 (빠른 검색) ----------
  * 숫자는 확인 순서예요. 작은 번호부터 차례로 확인하고, 처리했으면 NEXT가 아닌 값을 돌려줘요. */
-onClick(21, function clickSearch(e, b, d, t) {
+onClick(22, function clickSearch(e, b, d, t) {
   if (d.act === 'qs') return qsOpen();
   return NEXT;
 });

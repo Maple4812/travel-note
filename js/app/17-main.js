@@ -615,7 +615,19 @@ if (moved) toast(`날짜가 지난 여행 ${moved}개를 여행 돌아보기로 
 
 /* ---------- 클릭 처리 (시작과 이벤트 연결) ----------
  * 숫자는 확인 순서예요. 작은 번호부터 차례로 확인하고, 처리했으면 NEXT가 아닌 값을 돌려줘요. */
-onClick(68, function clickMain(e, b, d, t) {
+onClick(13, function clickMain(e, b, d, t) {
+  if (d.act === 'gaps') {
+    S.gapOn = !S.gapOn;
+    try {
+      localStorage.setItem('tripnote-gap', S.gapOn ? '1' : '');
+    } catch (e) {}
+    S.ks = 1;
+    return render();
+  }
+  return NEXT;
+});
+
+onClick(69, function clickMain2(e, b, d, t) {
   if (d.fodet !== undefined) {
     if (e.target.closest('a,button')) return;
     const p = S.foList && S.foList[+d.fodet];

@@ -311,6 +311,8 @@ onClick(37, function clickLayout3(e, b, d, t) {
     if (S.tabDrag && b.closest('#tabs')) return;
     if (S.view !== 'trip') S.view = 'trip';
     setSec(d.sec);
+    if (S.mob && b.closest('#side')) $('#app').classList.remove('mopen');
+    $('#view').scrollTop = 0;
     return render();
   }
   return NEXT;

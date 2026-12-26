@@ -3021,6 +3021,101 @@ body.ldrag {
   padding: 12px 0 10px;
   border-bottom: 1px solid var(--line);
 }
+.dlay {
+  display: block;
+}
+.snav {
+  display: none;
+}
+.snav {
+  position: sticky;
+  top: 12px;
+  align-self: start;
+  flex-direction: column;
+  gap: 1px;
+  padding: 4px 14px 4px 0;
+  border-right: 1px solid var(--line);
+  max-height: calc(100vh - 120px);
+  overflow: auto;
+  scrollbar-width: thin;
+  animation: up 0.3s both;
+}
+.snt {
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--mut);
+  padding: 6px 10px 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tsi {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  font-size: 14px;
+  color: var(--mut);
+  text-align: left;
+  min-height: 34px;
+  transition:
+    background 0.15s,
+    color 0.15s;
+}
+.tsi span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tsi svg {
+  flex: none;
+}
+.tsi:hover {
+  background: var(--hov);
+  color: var(--ink);
+}
+.tsi.on {
+  background: color-mix(in srgb, var(--ac) 13%, transparent);
+  color: var(--ac);
+  font-weight: 650;
+}
+.tsi:focus-visible {
+  outline: 2px solid var(--ac);
+  outline-offset: -2px;
+}
+.tsis {
+  display: block;
+  height: 1px;
+  background: var(--line);
+  margin: 5px 10px;
+}
+@media (min-width: 1100px) {
+  .dlay {
+    display: grid;
+    grid-template-columns: 188px minmax(0, 1fr);
+    gap: 28px;
+  }
+  .snav {
+    display: flex;
+  }
+  .dlay .tabw {
+    display: none;
+  }
+}
+@media (min-width: 840px) {
+  .app.closed .dlay {
+    display: grid;
+    grid-template-columns: 188px minmax(0, 1fr);
+    gap: 28px;
+  }
+  .app.closed .snav {
+    display: flex;
+  }
+  .app.closed .dlay .tabw {
+    display: none;
+  }
+}
 .tbk {
   flex: none;
 }

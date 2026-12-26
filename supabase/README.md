@@ -12,7 +12,7 @@
 | `migrations/20261218050556_realtime.sql` | 여행 관련 표 10개를 Realtime 발행 목록에 추가 (실시간 반영) | ✅ 2026-12-18 (커넥터, 기록됨) |
 | `migrations/20261218064052_public_view.sql` | 로그인 없이 보는 공개 보기 링크 (public_token, set_public_link, public_trip, 공개 여행 사진 읽기) | ✅ 2026-12-18 (커넥터, 기록됨) |
 | `migrations/20261222055918_trip_messages.sql` | 여행 채팅·노트 표 (trip_messages), 권한(볼 수 있는 사람은 읽기·쓰기, 내 것만 지우기), 실시간 알림 | ✅ 2026-12-22 (커넥터, 기록됨) |
-| `migrations/20261226120000_expense_split_mode.sql` | 경비 나누는 방식 칸 `split_mode` 추가 (null = 한 명이 대신 냄·정산, each = 각자 냄·정산 없음) | ⏳ 적용 전 |
+| `migrations/20261226113549_expense_split_mode.sql` | 경비 나누는 방식 칸 `split_mode` 추가 (null = 한 명이 대신 냄·정산, each = 각자 냄·정산 없음) | ✅ 2026-12-26 (커넥터, 기록됨) |
 
 ## Edge Function
 

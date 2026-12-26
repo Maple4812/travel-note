@@ -357,6 +357,7 @@ main {
   flex: 1;
   overflow: auto;
   overflow-x: clip;
+  scrollbar-gutter: stable;
 }
 #bd {
   display: none;
@@ -3041,13 +3042,46 @@ body.ldrag {
   scrollbar-width: thin;
 }
 .snt {
-  font-size: 12px;
-  font-weight: 650;
-  color: var(--mut);
-  padding: 6px 10px 8px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  text-align: left;
+  font-size: 14px;
+  font-weight: 750;
+  color: var(--ink);
+  padding: 8px 10px;
+  margin-bottom: 8px;
+  border-radius: 8px;
+  position: relative;
+  transition: background 0.15s;
+}
+.snt span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.snt svg {
+  flex: none;
+  color: var(--mut);
+}
+.snt:hover {
+  background: var(--hov);
+}
+.snt:focus-visible {
+  outline: 2px solid var(--ac);
+  outline-offset: -2px;
+}
+.snt::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -5px;
+  height: 2px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--ink) 22%, transparent);
+  pointer-events: none;
 }
 .tsi {
   display: flex;

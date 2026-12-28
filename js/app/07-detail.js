@@ -293,7 +293,7 @@ async function acPick(i) {
 
 /* ---------- 클릭 처리 (섹션 화면) ----------
  * 숫자는 확인 순서예요. 작은 번호부터 차례로 확인하고, 처리했으면 NEXT가 아닌 값을 돌려줘요. */
-onClick(83, function clickDetail(e, b, d, t) {
+onClick(86, function clickDetail(e, b, d, t) {
   if (d.jsort) {
     if (d.jsort === 'new' || d.jsort === 'old') D.set.jold = d.jsort === 'old';
     else D.set.jsort = d.jsort;
@@ -303,15 +303,31 @@ onClick(83, function clickDetail(e, b, d, t) {
   return NEXT;
 });
 
-onClick(121, function clickDetail2(e, b, d, t) {
+onClick(124, function clickDetail2(e, b, d, t) {
   if (d.dj) {
     if (!d.ok)
       return modal(
-        `<h3>이 기록을 정말 삭제하시겠습니까?</h3><p class="mut">삭제하면 되돌릴 수 없어요.</p><div class="mf"><button class="btn" data-act="close">취소</button><button class="btn ac" style="background:var(--red);border-color:var(--red)" data-dj="${d.dj}" data-ok="1">삭제</button></div>`
+        `<h3>이 기록을 정말 삭제하시겠습니까?</h3><p class="mut">${TRDAYS}일 동안 설정 › 최근 지운 항목에서 되돌릴 수 있어요.</p><div class="mf"><button class="btn" data-act="close">취소</button><button class="btn ac" style="background:var(--red);border-color:var(--red)" data-dj="${d.dj}" data-ok="1">삭제</button></div>`
       );
+    const jx = (t.jr || []).find(x => x.id === d.dj);
     t.jr = (t.jr || []).filter(x => x.id !== d.dj);
     closeM();
-    toast('기록을 삭제했어요');
+    if (jx) {
+      const lid = trashPut('journal', t, jx);
+      toast('기록을 삭제했어요', '되돌리기', () =>
+        undoDel(
+          'journal',
+          t,
+          jx,
+          () => {
+            t.jr = t.jr || [];
+            if (!t.jr.includes(jx)) t.jr.push(jx);
+            save();
+          },
+          lid
+        )
+      );
+    }
     S.ks = 1;
     return render();
   }

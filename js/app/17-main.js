@@ -50,7 +50,7 @@ document.addEventListener('click', e => {
     if (!tr || tr.dataset.cal === k) return;
   }
   const b = e.target.closest(
-    '[data-cal],[data-cd],[data-cm],[data-cpa],[data-cpx],[data-whi],[data-tok],[data-thm],[data-wz],[data-cvmode],[data-cvpick],[data-tabsc],[data-wc],[data-wreset],[data-wgo],[data-wplan],[data-docv],[data-docdel],[data-docdel2],[data-evdur],[data-sv],[data-vday],[data-tmn],[data-tadd],[data-dj],[data-stp],[data-hswdel],[data-apset],[data-apfind],[data-apick],[data-fsel],[data-hbdel],[data-go],[data-act],[data-sec],[data-sort],[data-pf],[data-ph],[data-dx],[data-dp],[data-rate],[data-share],[data-copy],[data-unit],[data-calday],[data-slot],[data-ev],[data-hide],[data-pickfor],[data-pc],[data-pco],[data-ct],[data-accept],[data-bc],[data-xdone],[data-dpic],[data-rmstop],[data-spadd],[data-spc],[data-spcity],[data-spev],[data-fo],[data-foadd],[data-fodet],[data-popen],[data-rtpt],[data-lpick],[data-hlpick],[data-acpick],[data-jbig],[data-jform],[data-jord],[data-nfmode],[data-snmore],[data-jday],[data-jedit],[data-sbdone],[data-pcx],[data-pcg],[data-rtedit],[data-route],[data-fxc],[data-fxr],[data-pub],[data-jsort],[data-fav],[data-fold],[data-lay],[data-invm]'
+    '[data-trr],[data-trx],[data-cal],[data-cd],[data-cm],[data-cpa],[data-cpx],[data-whi],[data-tok],[data-thm],[data-wz],[data-cvmode],[data-cvpick],[data-tabsc],[data-wc],[data-wreset],[data-wgo],[data-wplan],[data-docv],[data-docdel],[data-docdel2],[data-evdur],[data-sv],[data-vday],[data-tmn],[data-tadd],[data-dj],[data-stp],[data-hswdel],[data-apset],[data-apfind],[data-apick],[data-fsel],[data-hbdel],[data-go],[data-act],[data-sec],[data-sort],[data-pf],[data-ph],[data-dx],[data-dp],[data-rate],[data-share],[data-copy],[data-unit],[data-calday],[data-slot],[data-ev],[data-hide],[data-pickfor],[data-pc],[data-pco],[data-ct],[data-accept],[data-bc],[data-xdone],[data-dpic],[data-rmstop],[data-spadd],[data-spc],[data-spcity],[data-spev],[data-fo],[data-foadd],[data-fodet],[data-popen],[data-rtpt],[data-lpick],[data-hlpick],[data-acpick],[data-jbig],[data-jform],[data-jord],[data-nfmode],[data-snmore],[data-jday],[data-jedit],[data-sbdone],[data-pcx],[data-pcg],[data-rtedit],[data-route],[data-fxc],[data-fxr],[data-pub],[data-jsort],[data-fav],[data-fold],[data-lay],[data-invm]'
   );
   if (!b) return;
   const d = b.dataset,
@@ -676,7 +676,14 @@ if (moved) toast(`날짜가 지난 여행 ${moved}개를 여행 돌아보기로 
 
 /* ---------- 클릭 처리 (시작과 이벤트 연결) ----------
  * 숫자는 확인 순서예요. 작은 번호부터 차례로 확인하고, 처리했으면 NEXT가 아닌 값을 돌려줘요. */
-onClick(13, function clickMain(e, b, d, t) {
+onClick(12, function clickMain(e, b, d, t) {
+  if (d.act === 'trash') return openTrash();
+  if (d.trr) return trRestore(d.trr);
+  if (d.trx) return trForget(d.trx, b);
+  return NEXT;
+});
+
+onClick(16, function clickMain2(e, b, d, t) {
   if (d.act === 'gaps') {
     S.gapOn = !S.gapOn;
     try {
@@ -867,7 +874,7 @@ onClick(13, function clickMain(e, b, d, t) {
   return NEXT;
 });
 
-onClick(76, function clickMain2(e, b, d, t) {
+onClick(79, function clickMain3(e, b, d, t) {
   if (d.act === 'delacct')
     return modal(
       `<h3>계정을 삭제할까요?</h3><p class="mut">내 계정과 내가 만든 여행(일정·경비·기록·사진·채팅)이 모두 지워지고 되돌릴 수 없어요. 친구가 만든 여행에서는 빠지고, 그 여행에 내가 쓴 채팅·기록은 이름 없이 남아요.</p><label style="margin-top:12px">확인을 위해 ‘삭제’라고 입력해 주세요<input id="delAc" autocomplete="off" placeholder="삭제" oninput="document.getElementById('delAcGo').disabled=this.value.trim()!=='삭제'"></label><div class="mf"><button class="btn" data-act="close">취소</button><button class="btn ac" id="delAcGo" data-act="delacgo" style="background:var(--red);border-color:var(--red)" disabled>계정 삭제</button></div>`
@@ -894,7 +901,7 @@ onClick(76, function clickMain2(e, b, d, t) {
   return NEXT;
 });
 
-onClick(91, function clickMain3(e, b, d, t) {
+onClick(94, function clickMain4(e, b, d, t) {
   if (d.fodet !== undefined) {
     if (e.target.closest('a,button')) return;
     const p = S.foList && S.foList[+d.fodet];

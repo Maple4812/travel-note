@@ -15,6 +15,7 @@
 | `migrations/20261226113549_expense_split_mode.sql` | 경비 나누는 방식 칸 `split_mode` 추가 (null = 한 명이 대신 냄·정산, each = 각자 냄·정산 없음) | ✅ 2026-12-26 (커넥터, 기록됨) |
 | `migrations/20261228054052_security_account.sql` | 보안: 편집자가 여행 주인(owner_id)을 바꾸지 못하게, 멤버 행의 계정 연결(user_id)·주인 역할은 초대 수락·링크 참여 함수만 바꾸게. 계정 삭제 함수 `delete_my_account()` | ✅ 2026-12-28 (커넥터, 기록됨) |
 | `migrations/20261228080854_journal_location.sql` | 여행 기록(일기)에 장소 칸 `location`, 구글 지도 장소 링크 `place_link` 추가, 공개 보기(public_trip)에 장소 이름 포함 | ✅ 2026-12-28 (커넥터, 기록됨) |
+| `migrations/20261229000000_trash.sql` | 휴지통: `trash` 표(30일 보관), 여행·일정·경비·기록을 지울 때 트리거로 보관, 되돌리기 `restore_trash`·`restore_deleted`, 영구 삭제 `delete_trash`, 30일 지난 목록 `trash_expired`, 지운 여행 사진 폴더 정리 권한, 계정 삭제 시 휴지통도 삭제 | ⏳ 적용 전 |
 
 ## Edge Function
 

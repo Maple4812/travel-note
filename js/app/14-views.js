@@ -503,7 +503,7 @@ function setView() {
    )}</div></div><div class="srw"><span>온도 단위</span><div class="seg"><button class="${s.unit === 'C' ? 'on' : ''}" data-unit="C">°C</button><button class="${s.unit === 'F' ? 'on' : ''}" data-unit="F">°F</button></div></div>
  </div>
  
- <div class="sec"><h3>데이터</h3>${
+ <div class="sec"><h3>데이터</h3><div class="srw"><span>최근 지운 항목<small>지운 여행·일정·경비·기록을 ${TRDAYS}일 동안 되돌릴 수 있어요</small></span><button class="btn sm" data-act="trash">보기</button></div>${
    window.TN_SYNC && S.user
      ? (() => {
          const n = D.trips.filter(t => t.localOnly || !t.acct).length,
@@ -540,18 +540,18 @@ function pubBox(t) {
 
 /* ---------- 클릭 처리 (다른 화면) ----------
  * 숫자는 확인 순서예요. 작은 번호부터 차례로 확인하고, 처리했으면 NEXT가 아닌 값을 돌려줘요. */
-onClick(35, function clickViews(e, b, d, t) {
+onClick(38, function clickViews(e, b, d, t) {
   if (d.act === 'invite') return invite();
   if (d.act === 'cover') return coverModal(t);
   return NEXT;
 });
 
-onClick(43, function clickViews2(e, b, d, t) {
+onClick(46, function clickViews2(e, b, d, t) {
   if (d.act === 'deltrip') {
     const others = t.members.filter(m => m.role !== 'owner').length,
       pics = allPics(t).length,
       jr = (t.jr || []).length;
-    return modal(`<h3>‘${esc(t.title)}’을(를) 삭제할까요?</h3><p class="mut">${t.status === 'done' ? '다녀온 여행 기록' : '여행 계획'}과 안에 담긴 내용이 모두 지워져요.</p>
+    return modal(`<h3>‘${esc(t.title)}’을(를) 삭제할까요?</h3><p class="mut">${t.status === 'done' ? '다녀온 여행 기록' : '여행 계획'}과 안에 담긴 내용이 모두 지워져요. ${TRDAYS}일 동안은 설정 › 최근 지운 항목에서 되돌릴 수 있어요.</p>
   <div class="delx"><span>일정 <b>${t.ev.length}개</b> · 경비 <b>${t.exp.length}건</b> · 여행 일기 <b>${jr}개</b> · 사진 <b>${pics}장</b></span>${others ? `<span>함께하는 <b>${others}명</b>도 이 여행을 더 이상 볼 수 없어요.</span>` : ''}</div>
   <label style="margin-top:12px">확인을 위해 여행 이름을 입력해 주세요<input id="delName" autocomplete="off" placeholder="${esc(t.title)}"></label>
   <div class="mf"><button class="btn" data-act="close">취소</button><button class="btn ac" id="delGo" data-act="delgo" style="background:var(--red);border-color:var(--red)" disabled>삭제하기</button></div>`);
@@ -569,14 +569,28 @@ onClick(43, function clickViews2(e, b, d, t) {
     } else S.view = snap.status === 'done' ? 'past' : 'new';
     setSec('');
     render();
-    return toast(`‘${snap.title}’을(를) 삭제했어요`, '되돌리기', () => {
-      D.trips.splice(Math.min(idx, D.trips.length), 0, snap);
-      S.view = 'trip';
-      S.id = snap.id;
-      setSec('');
-      render();
-      toast('삭제를 취소했어요');
-    });
+    const lid = trashPut('trip', snap, snap);
+    return toast(`‘${snap.title}’을(를) 삭제했어요`, '되돌리기', () =>
+      undoDel(
+        'trip',
+        snap,
+        snap,
+        () => {
+          if (!D.trips.includes(snap)) D.trips.splice(Math.min(idx, D.trips.length), 0, snap);
+          save();
+        },
+        lid,
+        () => {
+          const r = D.trips.find(x => x === snap || (snap.sid && x.sid === snap.sid));
+          if (r) {
+            S.view = 'trip';
+            S.id = r.id;
+            setSec(r.status === 'done' ? 'review' : '');
+            render();
+          }
+        }
+      )
+    );
   }
   if (d.act === 'shareM') {
     setSec('review');
@@ -658,7 +672,7 @@ onClick(43, function clickViews2(e, b, d, t) {
   return NEXT;
 });
 
-onClick(72, function clickViews3(e, b, d, t) {
+onClick(75, function clickViews3(e, b, d, t) {
   if (d.act === 'login') {
     const A = window.TN_AUTH;
     if (!A) return;
@@ -689,7 +703,7 @@ onClick(72, function clickViews3(e, b, d, t) {
   return NEXT;
 });
 
-onClick(78, function clickViews4(e, b, d, t) {
+onClick(81, function clickViews4(e, b, d, t) {
   if (d.act === 'sync-upload') {
     window.TN_SYNC?.askAgain();
     return;
@@ -721,7 +735,7 @@ onClick(78, function clickViews4(e, b, d, t) {
   return NEXT;
 });
 
-onClick(99, function clickViews5(e, b, d, t) {
+onClick(102, function clickViews5(e, b, d, t) {
   if (d.wz) {
     const v = WV || WB();
     return wZoomAt(v[0] + v[2] / 2, v[1] + v[3] / 2, +d.wz > 0 ? 2 : 0.5);
@@ -755,7 +769,7 @@ onClick(99, function clickViews5(e, b, d, t) {
   return NEXT;
 });
 
-onClick(106, function clickViews6(e, b, d, t) {
+onClick(109, function clickViews6(e, b, d, t) {
   if (d.cvmode) {
     if (d.cvmode === 'auto') {
       delete t.coverPic;
@@ -780,7 +794,7 @@ onClick(106, function clickViews6(e, b, d, t) {
   return NEXT;
 });
 
-onClick(116, function clickViews7(e, b, d, t) {
+onClick(119, function clickViews7(e, b, d, t) {
   if (d.accept) {
     const m = t.members.find(x => x.id === d.accept);
     m.st = 'ok';
@@ -792,7 +806,7 @@ onClick(116, function clickViews7(e, b, d, t) {
   return NEXT;
 });
 
-onClick(118, function clickViews8(e, b, d, t) {
+onClick(121, function clickViews8(e, b, d, t) {
   if (d.rmstop) {
     const ri = +d.rmstop;
     t.stops.splice(ri, 1);
@@ -845,7 +859,7 @@ onClick(118, function clickViews8(e, b, d, t) {
   return NEXT;
 });
 
-onClick(124, function clickViews9(e, b, d, t) {
+onClick(127, function clickViews9(e, b, d, t) {
   if (d.unit) {
     D.set.unit = d.unit;
     S.ks = 1;

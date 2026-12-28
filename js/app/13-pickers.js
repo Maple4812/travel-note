@@ -639,7 +639,7 @@ onClick(4, function clickPickers(e, b, d, t) {
   return NEXT;
 });
 
-onClick(63, function clickPickers2(e, b, d, t) {
+onClick(66, function clickPickers2(e, b, d, t) {
   if (d.apfind) return apFind(d.apfind);
   if (d.apick) {
     const o = fpOf(t);
@@ -654,7 +654,7 @@ onClick(63, function clickPickers2(e, b, d, t) {
   return NEXT;
 });
 
-onClick(111, function clickPickers3(e, b, d, t) {
+onClick(114, function clickPickers3(e, b, d, t) {
   if (d.act === 'cancelpick') return clearPick();
   if (d.pickfor !== undefined) return picker(d.pickfor);
   if (d.pco !== undefined) {

@@ -1,7 +1,43 @@
 # 가짜 Supabase 서버: 시험할 때 실제 DB 대신 메모리에 표를 두고, 권한(RLS)·실시간 알림·저장소를 흉내 내요.
 import json,uuid
 class DB:
-    def __init__(s): s.ver=0;s.changes=[];s.files={};s.t={'trips':[],'trip_stops':[],'trip_members':[],'events':[],'event_categories':[],'expenses':[],'expense_splits':[],'packing_items':[],'journal_entries':[],'trip_photos':[],'trip_messages':[]}; s.log=[]
+    def __init__(s): s.ver=0;s.changes=[];s.files={};s.t={'trips':[],'trip_stops':[],'trip_members':[],'events':[],'event_categories':[],'expenses':[],'expense_splits':[],'packing_items':[],'journal_entries':[],'trip_photos':[],'trip_messages':[],'trash':[]}; s.log=[]
+    # ---------- 휴지통 (supabase/migrations/..._trash.sql 흉내) ----------
+    def can_edit(s,trip,uid): return any(m['trip_id']==trip and m.get('user_id')==uid and m.get('role') in ('owner','editor') for m in s.t['trip_members'])
+    def trash_put(s,kind,row,uid):
+        import datetime
+        tid=row['id'] if kind=='trip' else row['trip_id']
+        tr=[x for x in s.t['trips'] if x['id']==tid]
+        if kind=='trip':
+            exp=[e['id'] for e in s.t['expenses'] if e['trip_id']==tid]
+            pl={'trip':dict(row),'splits':[dict(z) for z in s.t['expense_splits'] if z['expense_id'] in exp]}
+            for k,tb in [('stops','trip_stops'),('members','trip_members'),('categories','event_categories'),('events','events'),('expenses','expenses'),('packing','packing_items'),('journal','journal_entries'),('photos','trip_photos'),('messages','trip_messages')]:
+                pl[k]=[dict(y) for y in s.t[tb] if y['trip_id']==tid]
+            title=row.get('title','')
+        else:
+            pl={'row':dict(row)}
+            if kind=='expense': pl['splits']=[dict(z) for z in s.t['expense_splits'] if z['expense_id']==row['id']]
+            title=(row.get('body') or row.get('day') or '')[:60] if kind=='journal' else row.get('title','')
+        s.t['trash'].append({'id':str(uuid.uuid4()),'kind':kind,'item_id':row['id'],'trip_id':tid,'trip_title':tr[0]['title'] if tr else '',
+            'title':title,'owner_id':tr[0]['owner_id'] if tr else None,'payload':pl,'deleted_by':uid,
+            'deleted_at':datetime.datetime.now(datetime.timezone.utc).isoformat()})
+    def trash_can(s,r,uid): return r['owner_id']==uid if r['kind']=='trip' else s.can_edit(r['trip_id'],uid)
+    def trash_restore(s,r,uid):
+        p=r['payload']
+        if r['kind']=='trip':
+            s.t['trips'].append(dict(p['trip']))
+            for k,tb in [('stops','trip_stops'),('members','trip_members'),('categories','event_categories'),('events','events'),('expenses','expenses'),('splits','expense_splits'),('packing','packing_items'),('journal','journal_entries'),('photos','trip_photos'),('messages','trip_messages')]:
+                s.t[tb]+= [dict(y) for y in p.get(k,[])]
+        else:
+            tb={'event':'events','expense':'expenses','journal':'journal_entries'}[r['kind']]
+            if not any(x['id']==r['item_id'] for x in s.t[tb]): s.t[tb].append(dict(p['row']))
+            if r['kind']=='expense':
+                mem={m['id'] for m in s.t['trip_members']}
+                s.t['expense_splits']+=[dict(z) for z in p.get('splits',[]) if z['member_id'] in mem]
+            if r['kind']=='event':
+                for x in [x for x in s.t['trash'] if x['kind']=='expense' and x['trip_id']==r['trip_id'] and x['payload']['row'].get('source')=='ev:'+r['item_id']]:
+                    s.trash_restore(x,uid); s.t['trash'].remove(x)
+        s.ver+=1; s.changes.append([s.ver,'trips',r['trip_id'],'UPDATE'])
     def can_view(s,trip,uid): return any(m['trip_id']==trip and m.get('user_id')==uid for m in s.t['trip_members'])
     def public_trip(s,tok):
         t=[x for x in s.t['trips'] if tok and x.get('public_token')==tok]
@@ -95,6 +131,27 @@ class DB:
                         m['user_id']=uid;m['status']='accepted';return json.dumps({'data':t['id'],'error':None})
                 M.append({'id':str(uuid.uuid4()),'trip_id':t['id'],'user_id':uid,'email':em,'display_name':'사용자'+uid,'role':t.get('link_role','viewer'),'status':'accepted'})
                 return json.dumps({'data':t['id'],'error':None})
+            if op in ('restore_trash','restore_deleted'):
+                if op=='restore_trash': rs=[x for x in s.t['trash'] if x['id']==a['p_id']]
+                else: rs=sorted([x for x in s.t['trash'] if x['kind']==a['p_kind'] and x['item_id']==a['p_item']],key=lambda x:x['deleted_at'])[-1:]
+                if not rs: return err('이미 되돌렸거나 휴지통에서 지워졌어요') if op=='restore_trash' else json.dumps({'data':None,'error':None})
+                x=rs[0]
+                if not s.trash_can(x,uid): return err('여행 주인만 되돌릴 수 있어요' if x['kind']=='trip' else '이 여행을 편집할 수 있는 사람만 되돌릴 수 있어요')
+                if x['kind']!='trip' and not any(t['id']==x['trip_id'] for t in s.t['trips']): return err('여행이 지워져 있어요. 여행을 먼저 되돌려 주세요')
+                s.trash_restore(x,uid); s.t['trash'].remove(x)
+                return json.dumps({'data':x['trip_id'],'error':None})
+            if op=='delete_trash':
+                rs=[x for x in s.t['trash'] if x['id']==a['p_id']]
+                if rs:
+                    if not s.trash_can(rs[0],uid): return err('지울 권한이 없어요')
+                    s.t['trash'].remove(rs[0])
+                    if rs[0]['kind']=='trip': s.t['trash']=[x for x in s.t['trash'] if not (x['kind']!='trip' and x['trip_id']==rs[0]['item_id'])]
+                return json.dumps({'data':None,'error':None})
+            if op=='trash_expired':
+                import datetime
+                lim=(datetime.datetime.now(datetime.timezone.utc)-datetime.timedelta(days=30)).isoformat()
+                out=[{'id':x['id'],'kind':x['kind'],'trip_id':x['trip_id'],'photo_path':x['payload'].get('row',{}).get('photo_path')} for x in s.t['trash'] if x['deleted_at']<lim and s.trash_can(x,uid)]
+                return json.dumps({'data':out,'error':None})
             if op=='set_public_link':
                 if not any(m['trip_id']==a['p_trip'] and m.get('user_id')==uid and m.get('role')=='owner' for m in M): return err('여행을 만든 사람만 공개 링크를 켜고 끌 수 있어요')
                 t=[x for x in s.t['trips'] if x['id']==a['p_trip']][0]
@@ -133,7 +190,9 @@ class DB:
             if TT=='expense_splits':
                 ex=[e for e in s.t['expenses'] if e['id']==row['expense_id']]; return ex[0]['trip_id'] if ex else None
             return row['trip_id']
-        def visible(row): return s.can_view(tripof(row),uid)
+        def visible(row):
+            if T=='trash': return row['owner_id']==uid if row['kind']=='trip' else s.can_view(row['trip_id'],uid)
+            return s.can_view(tripof(row),uid)
         def is_owner(tid): return any(m['trip_id']==tid and m['user_id']==uid and m.get('role')=='owner' for m in s.t['trip_members'])
         if r['op']=='select' and T=='profiles':
             ids=[v for c,v in r['filters'] if c=='id']
@@ -149,6 +208,7 @@ class DB:
                             if sub=='expenses':
                                 for e in x[sub]: e['expense_splits']=[dict(z) for z in s.t['expense_splits'] if z['expense_id']==e['id']]
             return json.dumps({'data':rows,'error':None})
+        if T=='trash' and r['op']!='select': return json.dumps({'data':None,'error':{'message':'permission denied for table trash'}})
         if r['op']=='insert':
             out=[]
             for row in r['rows']:
@@ -183,6 +243,7 @@ class DB:
                 if not match(x): continue
                 if T=='trips':
                     if x['owner_id']!=uid: continue
+                    s.trash_put('trip',x,uid)
                     gone=[e['id'] for e in s.t['expenses'] if e['trip_id']==x['id']]
                     s.t['expense_splits']=[z for z in s.t['expense_splits'] if z['expense_id'] not in gone]
                     for sub in ['trip_stops','events','event_categories','expenses','packing_items','journal_entries','trip_photos','trip_messages']: s.t[sub]=[y for y in s.t[sub] if y['trip_id']!=x['id']]
@@ -192,6 +253,8 @@ class DB:
                     s.t['expense_splits']=[z for z in s.t['expense_splits'] if z['member_id']!=x['id']]
                 elif not visible(x): continue
                 if T=='trip_messages' and x.get('author_id')!=uid: continue
+                if T in ('events','expenses','journal_entries') and not (T=='events' and x.get('is_auto')):
+                    s.trash_put({'events':'event','expenses':'expense','journal_entries':'journal'}[T],x,uid)
                 if T=='expenses': s.t['expense_splits']=[z for z in s.t['expense_splits'] if z['expense_id']!=x['id']]
                 s.t[T].remove(x); out.append(x)
             return json.dumps({'data':out if r.get('ret') else None,'error':None})

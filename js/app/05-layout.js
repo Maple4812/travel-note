@@ -318,6 +318,10 @@ onClick(11, function clickLayout(e, b, d, t) {
     if ((e.target === b && DOWNT === b && UPT === b) || b.tagName === 'BUTTON') closeM();
     return;
   }
+  return NEXT;
+});
+
+onClick(15, function clickLayout2(e, b, d, t) {
   if (d.go) {
     const [v, id] = d.go.split(':');
     S.view = v;
@@ -334,7 +338,7 @@ onClick(11, function clickLayout(e, b, d, t) {
   return NEXT;
 });
 
-onClick(34, function clickLayout2(e, b, d, t) {
+onClick(37, function clickLayout3(e, b, d, t) {
   if (d.act === 'side') {
     S.mob ? $('#app').classList.toggle('mopen') : $('#app').classList.toggle('closed');
     setTimeout(drawRoute, 340);
@@ -343,7 +347,7 @@ onClick(34, function clickLayout2(e, b, d, t) {
   return NEXT;
 });
 
-onClick(55, function clickLayout3(e, b, d, t) {
+onClick(58, function clickLayout4(e, b, d, t) {
   if (d.tabsc) {
     const tb = $('#tabs');
     tb?.scrollBy({ left: +d.tabsc * Math.max(160, tb.clientWidth * 0.6), behavior: 'smooth' });
@@ -352,7 +356,7 @@ onClick(55, function clickLayout3(e, b, d, t) {
   return NEXT;
 });
 
-onClick(58, function clickLayout4(e, b, d, t) {
+onClick(61, function clickLayout5(e, b, d, t) {
   if (d.sec !== undefined) {
     if (S.tabDrag && b.closest('#tabs')) return;
     const sw = S.view === 'trip' && !!S.sec && !!d.sec;

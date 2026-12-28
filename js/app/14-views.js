@@ -331,9 +331,7 @@ function newView() {
  <button class="btn ac" style="min-height:48px;font-size:16px">대시보드 만들기</button></form></div>`;
 }
 function setView() {
-  const s = D.set,
-    sw = (k, l, d) =>
-      `<div class="srw"><span>${l}<small>${d}</small></span><input type="checkbox" class="sw" data-set="${k}" ${s[k] ? 'checked' : ''} aria-label="${l}"></div>`;
+  const s = D.set;
   return `<div class="wrap dt set"><h1 style="font-size:clamp(28px,4vw,40px);font-weight:800">설정</h1>
  <div class="sec"><h3>계정</h3><div class="form2"><label>이름<input data-me="name" value="${esc(D.me.name)}"></label><label>이메일<input type="email" data-me="email" value="${esc(D.me.email)}"></label></div>${window.TN_AUTH ? (S.user ? `<div class="srw"><span>연결된 로그인<small>${esc(S.user.email || '이메일 없음')} · ${{ kakao: '카카오', google: 'Google' }[S.user.provider] || S.user.provider}로 로그인했어요</small></span><button class="btn sm dg" data-act="logout">로그아웃</button></div>` : `<div class="srw"><span>로그인<small>로그인하면 여러 기기에서 쓰고 친구와 함께 고칠 수 있어요</small></span><button class="btn sm ac" data-act="login">로그인</button></div>`) : `<div class="srw"><span>연결된 로그인<small>카카오 · Google 로그인은 실제 서비스(GitHub 버전)에서 동작해요</small></span><span class="chip">예시</span></div>`}</div>
  <div class="sec"><h3>환경설정</h3><div class="srw"><span>화면 모드<small>시스템을 고르면 기기 설정을 따라가요</small></span><div class="seg">${[
@@ -348,8 +346,8 @@ function setView() {
    .join(
      ''
    )}</div></div><div class="srw"><span>온도 단위</span><div class="seg"><button class="${s.unit === 'C' ? 'on' : ''}" data-unit="C">°C</button><button class="${s.unit === 'F' ? 'on' : ''}" data-unit="F">°F</button></div></div>
- <div class="srw"><span>언어</span><select data-set="lang"><option value="ko" ${s.lang === 'ko' ? 'selected' : ''}>한국어</option><option value="en" ${s.lang === 'en' ? 'selected' : ''}>English</option><option value="ja" ${s.lang === 'ja' ? 'selected' : ''}>日本語</option></select></div></div>
- <div class="sec"><h3>알림</h3>${sw('n1', '항공권 가격 변동', '선택한 날짜의 최저가가 내려가면 알려 줘요')}${sw('n2', '일정 알림', '출발 전날과 각 일정 30분 전')}${sw('n3', '친구 활동', '공유 여행에 친구가 일정을 추가하면')}</div>
+ </div>
+ 
  <div class="sec"><h3>데이터</h3>${
    window.TN_SYNC && S.user
      ? (() => {

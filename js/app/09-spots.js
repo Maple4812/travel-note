@@ -125,6 +125,12 @@ function geoOf(t, e) {
   if (e.sp && SPK[e.sp]?.ll) return { ...SPK[e.sp], c: e.sp.split('#')[0] };
   const c = stopOn(t, e.d).c,
     cs = [...new Set([c, ...t.stops.map(s => s.c)])];
+  {
+    const pid = pidOf(e.link),
+      r = pid && geoDB()['pid:' + pid];
+    if (r && r.ll && Date.now() - r.at < 30 * 864e5)
+      return { ll: r.ll, n: e.loc || e.title, lo: e.loc || e.title, c, pid };
+  }
   for (const v of [e.loc, e.title]) {
     if (!v || isU(v)) continue;
     const r = gMatch(v, cs);
@@ -182,6 +188,15 @@ function geoFill(t, d) {
     .filter(e => e.d === d && e.cat !== 'fly')
     .forEach(e => {
       if (geoOf(t, e)) return;
+      const pid = pidOf(e.link);
+      if (pid && window.TN_CONFIG && TN_CONFIG.mapsKey) {
+        const k = 'pid:' + pid;
+        if (!GEOP.has(k)) {
+          GEOP.add(k);
+          todo.push({ k, pid });
+        }
+        return;
+      }
       const v = geoText(e);
       if (!v) return;
       const s = stopOn(t, e.d),
@@ -198,6 +213,18 @@ function geoFill(t, d) {
   return (geoQ = geoQ.then(async () => {
     let found = 0;
     for (const x of todo) {
+      if (x.pid) {
+        try {
+          await gmpLoad();
+          const { Place } = await google.maps.importLibrary('places');
+          const pl = new Place({ id: x.pid });
+          await pl.fetchFields({ fields: ['location'] });
+          db[x.k] = { ll: [pl.location.lat(), pl.location.lng()], at: Date.now(), s: 'g' };
+          found++;
+        } catch (e) {}
+        GEOP.delete(x.k);
+        continue;
+      }
       const c0 = ci(x.s),
         en = EN[x.s.c];
       const ask = async q => {
@@ -448,7 +475,7 @@ function routeModal(t, d) {
       c = catOf(t, e.cat).c;
     const lg = R.legs.find(l => l.b.e.id === e.id);
     if (lg) body += legH(lg);
-    body += `<div class="rte ${r.g ? '' : 'no'} ${r.nl || r.mv ? 'dim' : ''}" style="--c:${c}" ${r.g ? `data-rtpt="${idx.get(e.id) - 1}" role="button" tabindex="0"` : ''}><span class="rtn">${r.g ? idx.get(e.id) : r.mv ? ic('arr', 13) : r.nl ? '·' : '?'}</span><span class="rtt"><b>${esc(e.title)}</b><small>${e.s}–${shw(e.e)}${r.g ? ' · ' + esc(r.g.n) : r.mv ? ' · 이동' : e.cat === 'stay' ? '' : r.nl ? ' · 위치 없음' : ' · 위치를 찾지 못했어요'}</small></span></div>`;
+    body += `<div class="rte ${r.g ? '' : 'no'} ${r.nl || r.mv ? 'dim' : ''}" style="--c:${c}" ${r.g ? `data-rtpt="${idx.get(e.id) - 1}" role="button" tabindex="0"` : ''}><span class="rtn">${r.g ? idx.get(e.id) : r.mv ? ic('arr', 13) : r.nl ? '·' : '?'}</span><span class="rtt"><b>${esc(e.title)}</b><small>${e.s}–${shw(e.e)}${r.g ? ' · ' + esc(r.g.n) : r.mv ? ' · 이동' : e.cat === 'stay' ? '' : r.nl ? ' · 위치 없음' : ' · 위치를 찾지 못했어요'}</small></span>${!r.g && !r.mv ? `<button type="button" class="btn sm rtfix" data-rtedit="${e.id}">위치 정하기</button>` : ''}</div>`;
   });
   const sg = R.sug;
   const mapBox = R.pts.length
@@ -469,6 +496,10 @@ function routeModal(t, d) {
       .catch(() => {});
 }
 let RTM = null;
+/* 지도는 한 번 만들면 계속 다시 써요 (날짜를 바꾸거나 위치를 찾아 다시 그릴 때 새 지도를 만들지 않아 지도 요청이 늘지 않아요) */
+let RTBOX = null,
+  RTMAP = null,
+  RTOBJ = [];
 async function drawRtMap(R, t, d) {
   const el = $('#rtgm');
   if (!el || S.rtd !== d) return;
@@ -476,16 +507,25 @@ async function drawRtMap(R, t, d) {
   if (!$('#rtgm') || S.rtd !== d) return;
   el.innerHTML = '';
   el.classList.add('gmon');
-  const m = new Map(el, {
-    disableDefaultUI: true,
-    zoomControl: true,
-    fullscreenControl: true,
-    gestureHandling: 'greedy',
-    clickableIcons: false
-  });
-  const iw = new InfoWindow(),
+  if (!RTBOX) {
+    RTBOX = document.createElement('div');
+    RTBOX.className = 'rtgmb';
+    RTMAP = new Map(RTBOX, {
+      disableDefaultUI: true,
+      zoomControl: true,
+      fullscreenControl: true,
+      gestureHandling: 'greedy',
+      clickableIcons: false
+    });
+  }
+  el.appendChild(RTBOX);
+  RTOBJ.forEach(o => o.setMap(null));
+  RTOBJ = [];
+  const m = RTMAP;
+  const iw = RTM?.iw || new InfoWindow(),
     b = new google.maps.LatLngBounds(),
     mk = [];
+  iw.close();
   R.pts.forEach((x, i) => {
     const pos = { lat: x.g.ll[0], lng: x.g.ll[1] },
       c = catOf(t, x.e.cat).c;
@@ -508,40 +548,48 @@ async function drawRtMap(R, t, d) {
     });
     k.addListener('click', () => rtFocus(i));
     mk.push(k);
+    RTOBJ.push(k);
   });
   R.legs.forEach(l => {
     const a = R.pts.indexOf(l.a),
       z = R.pts.indexOf(l.b);
     if (a < 0 || z < 0) return;
-    new google.maps.Polyline({
-      map: m,
-      path: [mk[a].getPosition(), mk[z].getPosition()],
-      strokeColor: '#1c7ed6',
-      strokeOpacity: l.ub ? 0 : 0.85,
-      strokeWeight: 3.5,
-      geodesic: true,
-      icons: [
-        ...(l.ub
-          ? [
-              {
-                icon: { path: 'M 0,-1 0,1', strokeOpacity: 0.9, strokeColor: '#e8590c', scale: 3 },
-                offset: '0',
-                repeat: '12px'
-              }
-            ]
-          : []),
-        {
-          icon: {
-            path: google.maps.SymbolPath.FORWARD_CLOSED_ARROW,
-            scale: 3,
-            fillColor: l.ub ? '#e8590c' : '#1c7ed6',
-            fillOpacity: 1,
-            strokeWeight: 0
-          },
-          offset: '55%'
-        }
-      ]
-    });
+    RTOBJ.push(
+      new google.maps.Polyline({
+        map: m,
+        path: [mk[a].getPosition(), mk[z].getPosition()],
+        strokeColor: '#1c7ed6',
+        strokeOpacity: l.ub ? 0 : 0.85,
+        strokeWeight: 3.5,
+        geodesic: true,
+        icons: [
+          ...(l.ub
+            ? [
+                {
+                  icon: {
+                    path: 'M 0,-1 0,1',
+                    strokeOpacity: 0.9,
+                    strokeColor: '#e8590c',
+                    scale: 3
+                  },
+                  offset: '0',
+                  repeat: '12px'
+                }
+              ]
+            : []),
+          {
+            icon: {
+              path: google.maps.SymbolPath.FORWARD_CLOSED_ARROW,
+              scale: 3,
+              fillColor: l.ub ? '#e8590c' : '#1c7ed6',
+              fillOpacity: 1,
+              strokeWeight: 0
+            },
+            offset: '55%'
+          }
+        ]
+      })
+    );
   });
   if (R.pts.length === 1) {
     m.setCenter(b.getCenter());
@@ -855,7 +903,7 @@ function spAdd(t, key) {
 
 /* ---------- 클릭 처리 (추천 장소·식당·동선) ----------
  * 숫자는 확인 순서예요. 작은 번호부터 차례로 확인하고, 처리했으면 NEXT가 아닌 값을 돌려줘요. */
-onClick(65, function clickSpots(e, b, d, t) {
+onClick(68, function clickSpots(e, b, d, t) {
   if (d.act === 'rtapply') {
     const R = routeInfo(t, S.rtd),
       sg = R.sug;
@@ -919,7 +967,7 @@ onClick(65, function clickSpots(e, b, d, t) {
   return NEXT;
 });
 
-onClick(74, function clickSpots2(e, b, d, t) {
+onClick(77, function clickSpots2(e, b, d, t) {
   if (d.act === 'foodev') {
     const day =
       S.focus && S.focus >= t.start && S.focus <= t.end ? S.focus : span(t.start, t.end)[0];

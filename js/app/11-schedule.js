@@ -334,10 +334,119 @@ function ecUpd() {
           ? `${p}이(가) ${money(a, cu)}을 냄 · ${n}명이 1인 ${money(a / n, cu)}씩 · 나중에 정산`
           : '나눌 사람을 골라 주세요';
 }
+/* 위치 고르기: 적는 동안 Google 장소 추천을 띄우고, 고른 곳의 장소 번호를 일정 링크(구글 지도 주소)로 저장해요.
+   좌표는 이 브라우저에만 30일 기억하고(Google 약관), 지난 건 장소 번호로 다시 받아요 */
+const LOC = { tok: null, t: 0, list: [], sel: -1, q: '' };
+const pidLink = (n, pid) =>
+  `https://www.google.com/maps/search/?api=1&query=${enc(n)}&query_place_id=${pid}`;
+const pidOf = u => {
+  const m = (u || '').match(/[?&]query_place_id=([\w-]+)/);
+  return m ? m[1] : '';
+};
+function locChip(o) {
+  const pid = S.efPick ? S.efPick.pid : S.efPick === false ? '' : pidOf(o && o.link);
+  if (!pid) return '';
+  const nm = S.efPick ? S.efPick.addr || S.efPick.name : '';
+  return `<span class="lchip">${ic('pin', 13)}<span>구글 지도 위치로 정해졌어요${nm ? ` · ${esc(nm)}` : ''}</span><button type="button" data-act="locclear" aria-label="위치 선택 해제">${ic('x', 12)}</button></span>`;
+}
+function locHide() {
+  const b = $('#eLs');
+  if (b) b.hidden = true;
+  $('#eL')?.setAttribute('aria-expanded', 'false');
+  LOC.sel = -1;
+}
+function locInput() {
+  if (S.efPick && $('#eL').value.trim() !== S.efPick.name) {
+    S.efPick = false;
+    $('#eLp').innerHTML = '';
+  }
+  clearTimeout(LOC.t);
+  const q = $('#eL').value.trim();
+  if (q.length < 2 || !(window.TN_CONFIG && TN_CONFIG.mapsKey)) return locHide();
+  LOC.t = setTimeout(() => locFetch(q), 320);
+}
+async function locFetch(q) {
+  try {
+    await gmpLoad();
+    const P = await google.maps.importLibrary('places');
+    LOC.tok ??= new P.AutocompleteSessionToken();
+    const t = T(),
+      d = $('#eD')?.value || t.start,
+      c0 = ci(stopOn(t, d));
+    const { suggestions } = await P.AutocompleteSuggestion.fetchAutocompleteSuggestions({
+      input: q,
+      sessionToken: LOC.tok,
+      language: 'ko',
+      locationBias: { center: { lat: c0.lat, lng: c0.lon }, radius: 30000 }
+    });
+    if ($('#eL')?.value.trim() !== q) return;
+    LOC.list = suggestions
+      .map(s => s.placePrediction)
+      .filter(Boolean)
+      .slice(0, 6);
+    LOC.sel = -1;
+    locShow();
+  } catch (e) {
+    locHide();
+  }
+}
+function locShow() {
+  const b = $('#eLs');
+  if (!b) return;
+  if (!LOC.list.length) return locHide();
+  b.innerHTML =
+    LOC.list
+      .map(
+        (p, i) =>
+          `<button type="button" role="option" class="lso ${i === LOC.sel ? 'on' : ''}" data-lpick="${i}" aria-selected="${i === LOC.sel}">${ic('pin', 14)}<span><b>${esc(p.mainText?.text || p.text?.text || '')}</b><small>${esc(p.secondaryText?.text || '')}</small></span></button>`
+      )
+      .join('') + `<div class="lsft">Google 지도 제공</div>`;
+  b.hidden = false;
+  $('#eL').setAttribute('aria-expanded', 'true');
+}
+function locKey(e) {
+  const b = $('#eLs');
+  if (!b || b.hidden) return;
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault();
+    const n = LOC.list.length;
+    LOC.sel = (LOC.sel + (e.key === 'ArrowDown' ? 1 : -1) + n) % n;
+    locShow();
+  } else if (e.key === 'Enter' && LOC.sel >= 0) {
+    e.preventDefault();
+    locPick(LOC.sel);
+  } else if (e.key === 'Escape') {
+    e.preventDefault();
+    e.stopPropagation();
+    locHide();
+  }
+}
+async function locPick(i) {
+  const p = LOC.list[i];
+  if (!p) return;
+  locHide();
+  try {
+    const pl = p.toPlace();
+    await pl.fetchFields({ fields: ['displayName', 'formattedAddress', 'location'] });
+    const name = pl.displayName || p.mainText?.text || '',
+      ll = [pl.location.lat(), pl.location.lng()];
+    $('#eL').value = name;
+    S.efPick = { pid: pl.id, name, addr: pl.formattedAddress || '', ll };
+    const db = geoDB();
+    db['pid:' + pl.id] = { ll, at: Date.now(), s: 'g' };
+    geoSave();
+    LOC.tok = null;
+    $('#eLp').innerHTML = locChip(S.ef);
+  } catch (e) {
+    toast('장소 정보를 불러오지 못했어요');
+  }
+}
 function evForm(o, isNew) {
   const t = T(),
     days = span(t.start, t.end);
   S.ef = o;
+  S.efPick = undefined;
+  LOC.tok = null;
   modal(`<h3>${isNew ? '새 일정' : '일정 수정'}</h3><form id="evF" style="display:grid;gap:12px;margin-top:12px">
  <label>제목<input id="eT" value="${esc(o.title || '')}" placeholder="예: 츠키지 시장 아침" required></label>
  <div class="form2" style="margin:0;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) minmax(0,1fr)"><div class="lb"><span>날짜</span><input type="hidden" id="eD" value="${o.d}">${dbtn('ev', mdw(o.d))}</div><div class="lb"><span>시작</span><input type="hidden" id="eS" value="${o.s}">${dbtn('tS', o.s, '', 'clk')}</div><div class="lb"><span>끝</span><input type="hidden" id="eE" value="${o.e}">${dbtn('tE', shw(o.e), '', 'clk')}</div></div>
@@ -350,7 +459,7 @@ function evForm(o, isNew) {
    )
    .join('')}</div>
  <div class="newcat"><input id="ncN" placeholder="새 분류 이름" aria-label="새 분류 이름" style="flex:1"><input type="color" id="ncC" value="#16808f" aria-label="색"><button type="button" class="btn sm" data-act="addcat">분류 추가</button></div></div>
- <label>위치<input id="eL" value="${esc(o.loc || '')}" placeholder="예: 신주쿠역 동쪽 출구"></label>
+ <div class="lfw"><label>위치<input id="eL" value="${esc(o.loc || '')}" placeholder="예: 신주쿠역 동쪽 출구" autocomplete="off" oninput="locInput()" onkeydown="locKey(event)" onblur="setTimeout(locHide,180)" role="combobox" aria-autocomplete="list" aria-controls="eLs" aria-expanded="false"></label><div class="lsug" id="eLs" role="listbox" hidden></div><div id="eLp">${locChip(o)}</div></div>
  <label>메모<textarea id="eM" style="min-height:70px" placeholder="예약 번호, 준비할 것 등">${esc(o.memo || '')}</textarea></label>
  ${ecSec(t, o, isNew ? null : evExp(t, o))}
  <div class="mf">${isNew ? '' : `<button type="button" class="btn dg" data-act="delev">삭제</button><span class="sp"></span>`}<button type="button" class="btn" data-act="close">취소</button><button class="btn ac">${isNew ? '추가' : '저장'}</button></div></form>`);
@@ -739,7 +848,7 @@ function endRz(apply) {
 
 /* ---------- 클릭 처리 (일정표) ----------
  * 숫자는 확인 순서예요. 작은 번호부터 차례로 확인하고, 처리했으면 NEXT가 아닌 값을 돌려줘요. */
-onClick(33, function clickSchedule(e, b, d, t) {
+onClick(36, function clickSchedule(e, b, d, t) {
   if (d.act === 'newev') {
     const day = S.focus || span(t.start, t.end)[0];
     const m = freeAt(t, day, 60);
@@ -782,7 +891,7 @@ onClick(33, function clickSchedule(e, b, d, t) {
   return NEXT;
 });
 
-onClick(52, function clickSchedule2(e, b, d, t) {
+onClick(55, function clickSchedule2(e, b, d, t) {
   if (d.act === 'ovback') {
     const q = S.pend;
     if (!q) return closeM();
@@ -799,7 +908,7 @@ onClick(52, function clickSchedule2(e, b, d, t) {
   return NEXT;
 });
 
-onClick(75, function clickSchedule3(e, b, d, t) {
+onClick(78, function clickSchedule3(e, b, d, t) {
   if (d.hide) {
     S.hide.has(d.hide) ? S.hide.delete(d.hide) : S.hide.add(d.hide);
     return render();
@@ -820,7 +929,7 @@ onClick(75, function clickSchedule3(e, b, d, t) {
   return NEXT;
 });
 
-onClick(88, function clickSchedule4(e, b, d, t) {
+onClick(91, function clickSchedule4(e, b, d, t) {
   if (d.evdur) {
     const ev = t.ev.find(x => x.id === S.ef?.id);
     if (!ev) return;

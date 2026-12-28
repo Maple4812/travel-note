@@ -98,6 +98,7 @@ function cityGeo(co, c) {
   });
 }
 function ci(s) {
+  if (!s || !s.co) s = { co: (s && s.co) || 'KR', c: (s && s.c) || '' };
   const k = s.co + '|' + s.c;
   if (CC[k]) return CC[k];
   const co = CO[s.co] || CO.JP;

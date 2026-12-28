@@ -515,6 +515,13 @@ function setView() {
  <div class="sec"><h3>정보</h3><div class="srw"><span>이용약관 · 개인정보 처리방침</span><span style="display:flex;gap:8px"><a class="btn sm" href="terms.html" target="_blank" rel="noopener">이용약관</a><a class="btn sm" href="privacy.html" target="_blank" rel="noopener">개인정보 처리방침</a></span></div>
  <div class="srw"><span>데이터 출처<small>날씨: MET Norway (CC BY 4.0) · 환율: Frankfurter(유럽중앙은행 자료) · 지도·장소: Google Maps · 일부 위치 찾기: © OpenStreetMap 기여자 (ODbL)</small></span></div></div></div>`;
 }
+/* 도시가 하나도 없는 여행(저장 오류 등)이 화면을 멈추지 않게, 임시 도시 칸을 넣어요. 이 칸은 서버에 올리지 않고, 도시를 고르면 진짜 도시가 돼요 */
+function fixStops() {
+  D.trips.forEach(t => {
+    if (!Array.isArray(t.stops) || !t.stops.length)
+      t.stops = [{ co: 'KR', c: '', from: t.start, to: t.end, _ph: 1 }];
+  });
+}
 const link = t => (window.TN_SYNC && TN_SYNC.viewUrl ? TN_SYNC.viewUrl(t) : '');
 /* 공개 보기 링크: 로그인 없이 여행 요약·일정·기록·사진을 볼 수 있는 페이지 (GitHub 버전) */
 function pubBox(t) {

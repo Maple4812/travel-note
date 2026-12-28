@@ -43,7 +43,7 @@ function side() {
       })();
     S.sbDone = op;
     $('#tlist').innerHTML +=
-      `<button type="button" class="sld" data-sbdone="${op ? 0 : 1}" aria-expanded="${op}"><span>다녀온 여행 <small>${dn.length}</small></span><b aria-hidden="true">${op ? '▴' : '▾'}</b></button>${op ? dn.map(t => `<button class="nb past ${S.view === 'trip' && S.id === t.id ? 'on' : ''}" data-go="trip:${esc(t.id)}"><i class="dot" style="background:${ci(t.stops[0]).cl}"></i><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(t.title)}</span><small>${t.start.slice(2, 4)}.${md(t.start)}</small></button>`).join('') : ''}`;
+      `<button type="button" class="sld" data-sbdone="${op ? 0 : 1}" aria-expanded="${op}"><span>다녀온 여행 <small>${dn.length}</small></span><b aria-hidden="true">${op ? '▴' : '▾'}</b></button>${op ? dn.map(t => `<button class="nb past ${S.view === 'trip' && S.id === t.id ? 'on' : ''}" data-go="trip:${esc(t.id)}"><i class="dot" style="background:${t.stops && t.stops[0] ? ci(t.stops[0]).cl : 'var(--mut)'}"></i><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(t.title)}</span><small>${t.start.slice(2, 4)}.${md(t.start)}</small></button>`).join('') : ''}`;
   }
   const A = window.TN_AUTH;
   if (A && !S.user) {
@@ -230,6 +230,7 @@ function setupTabs() {
   );
 }
 function render() {
+  fixStops();
   if (S.cp) closePop();
   side();
   topBar();

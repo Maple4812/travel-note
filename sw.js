@@ -8,7 +8,7 @@
  *
  * 이 파일은 split 도구가 만들어요. 직접 고치지 마세요.
  */
-const VERSION = 'd8e0ccd7281e';
+const VERSION = '1c54d6de0bda';
 const SHELL = [
   './',
   'manifest.webmanifest',

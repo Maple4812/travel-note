@@ -139,8 +139,9 @@
       hotel_switch: t.hsw || {}
     };
   }
+  // 여행지(도시) 목록. 자리 표시용 빈 도시(_ph: 서버에 도시가 없을 때 앱이 임시로 넣은 것)는 올리지 않아요
   function stopRows(t, sid) {
-    return (t.stops || []).map((s, i) => ({
+    return (t.stops || []).filter(s => !s._ph && s.c).map((s, i) => ({
       trip_id: sid,
       position: i,
       country_code: s.co,
@@ -347,10 +348,15 @@
       hp: isEmpty(r.hotel_prefs) ? undefined : r.hotel_prefs,
       hbook: r.hotel_booking || {},
       hsw: r.hotel_switch || {},
-      stops: (r.trip_stops || [])
-        .slice()
-        .sort((a, b) => a.position - b.position)
-        .map(s => ({ co: s.country_code, c: s.city, from: s.date_from, to: s.date_to }))
+      // 서버에 도시가 비어 있으면(저장 도중이거나 예전 오류) 이 기기에 있던 도시를 그대로 둬요
+      stops: (r.trip_stops || []).length
+        ? r.trip_stops
+            .slice()
+            .sort((a, b) => a.position - b.position)
+            .map(s => ({ co: s.country_code, c: s.city, from: s.date_from, to: s.date_to }))
+        : t.stops && t.stops.length
+          ? t.stops
+          : []
     });
     if (!t.coverPic) delete t.coverPic;
     if (!t.fp) delete t.fp;
@@ -1018,8 +1024,11 @@
           .single();
         if (error) throw error;
         t.sid = data.id;
-        const st = await sb().from('trip_stops').insert(stopRows(t, t.sid));
-        if (st.error) throw st.error;
+        const sr = stopRows(t, t.sid);
+        if (sr.length) {
+          const st = await sb().from('trip_stops').insert(sr);
+          if (st.error) throw st.error;
+        }
       } else {
         const up = await sb().from('trips').update(tripRow(t)).eq('id', t.sid).select('id');
         if (up.error) throw up.error;
@@ -1035,20 +1044,26 @@
             .single();
           if (error) throw error;
           t.sid = data.id;
-          const st = await sb().from('trip_stops').insert(stopRows(t, t.sid));
-          if (st.error) throw st.error;
+          const sr = stopRows(t, t.sid);
+          if (sr.length) {
+            const st = await sb().from('trip_stops').insert(sr);
+            if (st.error) throw st.error;
+          }
           t.own = true;
           k[t.sid] = h;
           saveMeta(m);
           await pushChildren(t, m);
           continue;
         }
-        const prev = k[t.sid] ? JSON.parse(k[t.sid])[1] : null;
-        if (!prev || JSON.stringify(prev) !== JSON.stringify(stopRows(t, ''))) {
-          const del = await sb().from('trip_stops').delete().eq('trip_id', t.sid);
+        const prev = k[t.sid] ? JSON.parse(k[t.sid])[1] : null,
+          rows = stopRows(t, t.sid);
+        // 지우고 다시 넣으면 그 사이에 다른 기기(실시간 알림)가 '도시 없음'을 읽고 그대로 저장하는 일이 생겨요.
+        // 그래서 자리(position)별로 덮어쓰고, 줄어든 뒷자리만 지워요. 도시가 하나도 없으면 아예 건드리지 않아요.
+        if (rows.length && (!prev || JSON.stringify(prev) !== JSON.stringify(stopRows(t, '')))) {
+          const up = await sb().from('trip_stops').upsert(rows, { onConflict: 'trip_id,position' });
+          if (up.error) throw up.error;
+          const del = await sb().from('trip_stops').delete().eq('trip_id', t.sid).gte('position', rows.length);
           if (del.error) throw del.error;
-          const ins = await sb().from('trip_stops').insert(stopRows(t, t.sid));
-          if (ins.error) throw ins.error;
         }
       }
       k[t.sid] = h;

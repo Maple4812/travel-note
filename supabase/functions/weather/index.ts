@@ -13,16 +13,23 @@
 
 const UA = 'travel-note/1.0 (+https://github.com/Maple4812/travel-note)';
 const MET = 'https://api.met.no/weatherapi/locationforecast/2.0/compact';
-const CORS = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'GET, OPTIONS',
-  'Access-Control-Allow-Headers': 'authorization, apikey, content-type, x-client-info'
+// 우리 사이트(배포 주소·Vercel 미리보기·내 컴퓨터)에서 온 요청만 브라우저가 결과를 읽을 수 있게 해요.
+// 다른 사이트가 이 함수를 날씨 API처럼 가져다 쓰면 기상청이 우리 앱 이름을 막을 수 있어서예요.
+const ORIGIN_OK = /^(https:\/\/travel-note[\w-]*\.vercel\.app|http:\/\/(localhost|127\.0\.0\.1)(:\d+)?)$/;
+const cors = (req: Request) => {
+  const o = req.headers.get('origin') ?? '';
+  return {
+    'Access-Control-Allow-Origin': ORIGIN_OK.test(o) ? o : 'https://travel-note-roan.vercel.app',
+    'Access-Control-Allow-Methods': 'GET, OPTIONS',
+    'Access-Control-Allow-Headers': 'authorization, apikey, content-type, x-client-info',
+    Vary: 'Origin'
+  };
 };
 
 // 같은 위치를 여러 사람이 볼 때 기상청에 다시 묻지 않도록 잠깐 기억해 둬요 (함수 인스턴스가 살아 있는 동안)
 const memo = new Map<string, { until: number; body: string }>();
 
-function json(body: string, status = 200, maxAge = 0) {
+function json(CORS: Record<string, string>, body: string, status = 200, maxAge = 0) {
   return new Response(body, {
     status,
     headers: {
@@ -34,22 +41,23 @@ function json(body: string, status = 200, maxAge = 0) {
 }
 
 Deno.serve(async req => {
+  const CORS = cors(req);
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
-  if (req.method !== 'GET') return json('{"error":"GET만 돼요"}', 405);
+  if (req.method !== 'GET') return json(CORS, '{"error":"GET만 돼요"}', 405);
   const u = new URL(req.url);
   const lat = Number(u.searchParams.get('lat'));
   const lon = Number(u.searchParams.get('lon'));
   if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180)
-    return json('{"error":"lat, lon이 필요해요"}', 400);
+    return json(CORS, '{"error":"lat, lon이 필요해요"}', 400);
   // 기상청 요청 규칙: 소수점 4자리까지. 캐시가 잘 맞도록 2자리(약 1km)로 맞춰요.
   const la = lat.toFixed(2),
     lo = lon.toFixed(2),
     key = `${la},${lo}`;
   const hit = memo.get(key);
-  if (hit && hit.until > Date.now()) return json(hit.body, 200, 1800);
+  if (hit && hit.until > Date.now()) return json(CORS, hit.body, 200, 1800);
 
   const r = await fetch(`${MET}?lat=${la}&lon=${lo}`, { headers: { 'User-Agent': UA } });
-  if (!r.ok) return json(JSON.stringify({ error: `기상청 응답 ${r.status}` }), 502);
+  if (!r.ok) return json(CORS, JSON.stringify({ error: `기상청 응답 ${r.status}` }), 502);
   const data = await r.json();
   const series = (data?.properties?.timeseries ?? []).map((x: any) => {
     const d = x.data ?? {};
@@ -67,5 +75,5 @@ Deno.serve(async req => {
   const exp = Date.parse(r.headers.get('Expires') ?? '') || Date.now() + 30 * 60e3;
   memo.set(key, { until: Math.max(exp, Date.now() + 10 * 60e3), body });
   if (memo.size > 500) memo.delete(memo.keys().next().value!);
-  return json(body, 200, 1800);
+  return json(CORS, body, 200, 1800);
 });

@@ -683,7 +683,7 @@ function personCard(t, m, xs, fm) {
           .map(e => {
             const k = pAmt(m, e),
               o = e.a / e.split.length;
-            return `<div class="pli"><span class="pld">${!e.d || e.d < t.start ? '사전' : md(e.d)}</span><span class="plt"><b>${esc(e.x)}</b><small><i class="pdot" style="background:${(ECATS.find(c => c[0] === e.cat) || [, '#999'])[1]}"></i>${e.cat} · ${tag(e)}${e.done ? ' · 정산 완료' : ''}</small></span><span class="pla num">${money(o, e.cur)}${e.cur !== S.bc ? `<small>≈ ${fm(k)}</small>` : ''}</span></div>`;
+            return `<div class="pli"><span class="pld">${!e.d || e.d < t.start ? '사전' : md(e.d)}</span><span class="plt"><b>${esc(e.x)}</b><small><i class="pdot" style="background:${(ECATS.find(c => c[0] === e.cat) || [, '#999'])[1]}"></i>${esc(e.cat)} · ${tag(e)}${e.done ? ' · 정산 완료' : ''}</small></span><span class="pla num">${money(o, e.cur)}${e.cur !== S.bc ? `<small>≈ ${fm(k)}</small>` : ''}</span></div>`;
           })
           .join('')}</div>`
       : '<p class="empty">아직 이 사람 몫의 내역이 없어요.</p>'
@@ -1070,7 +1070,7 @@ onClick(56, function clickSchedule2(e, b, d, t) {
   return NEXT;
 });
 
-onClick(79, function clickSchedule3(e, b, d, t) {
+onClick(81, function clickSchedule3(e, b, d, t) {
   if (d.hide) {
     S.hide.has(d.hide) ? S.hide.delete(d.hide) : S.hide.add(d.hide);
     return render();
@@ -1091,7 +1091,7 @@ onClick(79, function clickSchedule3(e, b, d, t) {
   return NEXT;
 });
 
-onClick(92, function clickSchedule4(e, b, d, t) {
+onClick(94, function clickSchedule4(e, b, d, t) {
   if (d.evdur) {
     const ev = t.ev.find(x => x.id === S.ef?.id);
     if (!ev) return;

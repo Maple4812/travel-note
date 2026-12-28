@@ -356,7 +356,9 @@ function setView() {
          return `<div class="srw"><span>계정에 저장된 여행 ${m}개<small>${n ? `이 기기에만 있는 여행이 ${n}개 있어요` : '이 기기의 여행이 모두 계정에 저장돼 있어요'}</small></span>${n ? `<button class="btn sm ac" data-act="sync-upload">계정에 올리기</button>` : ''}</div><div class="srw"><span>받은 초대<small>친구가 내 이메일로 보낸 여행 초대를 확인해요</small></span><button class="btn sm" data-act="sync-invites">초대 확인</button></div>`;
        })()
      : ''
- }${LOGIN ? `<div class="srw"><span>예시 여행 추가하기<small>둘러보기용 예시 여행 3개를 내 여행에 더해요. 지금 여행은 그대로예요</small></span><button class="btn sm" data-act="reset">추가</button></div>` : `<div class="srw"><span>예시 데이터로 초기화<small>이 브라우저에 저장된 여행을 예시 여행으로 바꿔요</small></span><button class="btn sm" data-act="reset">초기화</button></div>`}</div></div>`;
+ }${LOGIN ? `<div class="srw"><span>예시 여행 추가하기<small>둘러보기용 예시 여행 3개를 내 여행에 더해요. 지금 여행은 그대로예요</small></span><button class="btn sm" data-act="reset">추가</button></div>` : `<div class="srw"><span>예시 데이터로 초기화<small>이 브라우저에 저장된 여행을 예시 여행으로 바꿔요</small></span><button class="btn sm" data-act="reset">초기화</button></div>`}${window.TN_SYNC && S.user && TN_SYNC.deleteAccount ? `<div class="srw"><span>계정 삭제<small>내 계정과 내가 만든 여행·사진·기록이 모두 지워지고 되돌릴 수 없어요</small></span><button class="btn sm dg" data-act="delacct">계정 삭제</button></div>` : ''}</div>
+ <div class="sec"><h3>정보</h3><div class="srw"><span>이용약관 · 개인정보 처리방침</span><span style="display:flex;gap:8px"><a class="btn sm" href="terms.html" target="_blank" rel="noopener">이용약관</a><a class="btn sm" href="privacy.html" target="_blank" rel="noopener">개인정보 처리방침</a></span></div>
+ <div class="srw"><span>데이터 출처<small>날씨: MET Norway (CC BY 4.0) · 환율: Frankfurter(유럽중앙은행 자료) · 지도·장소: Google Maps · 일부 위치 찾기: © OpenStreetMap 기여자 (ODbL)</small></span></div></div></div>`;
 }
 const link = t => (window.TN_SYNC && TN_SYNC.viewUrl ? TN_SYNC.viewUrl(t) : '');
 /* 공개 보기 링크: 로그인 없이 여행 요약·일정·기록·사진을 볼 수 있는 페이지 (GitHub 버전) */
@@ -501,7 +503,7 @@ onClick(58, function clickViews3(e, b, d, t) {
     return modal(`<div class="lgm"><div class="logo lg"><i>${ic('pl', 22)}</i></div><h3>여행 노트 시작하기</h3><p class="mut">로그인하면 여행을 여러 기기에서 이어서 보고, 친구와 함께 고칠 수 있어요.</p>
   ${(A.providers || ['kakao', 'google']).includes('kakao') ? `<button class="btn kko" data-act="auth-kakao"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 3C6.5 3 2 6.6 2 11c0 2.8 1.8 5.3 4.6 6.7l-1 3.7c-.1.4.3.7.6.5l4.3-2.9c.5.1 1 .1 1.5.1 5.5 0 10-3.6 10-8S17.5 3 12 3z"/></svg>카카오로 계속하기</button>` : ''}
   ${(A.providers || ['kakao', 'google']).includes('google') ? `<button class="btn ggl" data-act="auth-google"><svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>Google로 계속하기</button>` : ''}
-  <p class="note">로그인하면 여행 계획·일정표·경비·준비물·기록과 사진이 계정에 저장돼요. 여권 같은 여행 문서는 이 기기에만 남아요.</p><div class="mf"><button class="btn" data-act="close">나중에</button></div></div>`);
+  <p class="note">로그인하면 여행 계획·일정표·경비·준비물·기록과 사진이 계정에 저장돼요. 여권 같은 여행 문서는 이 기기에만 남아요.<br>계속하면 <a href="terms.html" target="_blank" rel="noopener">이용약관</a>과 <a href="privacy.html" target="_blank" rel="noopener">개인정보 처리방침</a>에 동의하는 것으로 봐요.</p><div class="mf"><button class="btn" data-act="close">나중에</button></div></div>`);
   }
   if (d.act === 'auth-kakao' || d.act === 'auth-google') {
     const A = window.TN_AUTH;
@@ -522,6 +524,10 @@ onClick(58, function clickViews3(e, b, d, t) {
     window.TN_SYNC?.showInvites();
     return;
   }
+  return NEXT;
+});
+
+onClick(64, function clickViews4(e, b, d, t) {
   if (d.act === 'sync-upload') {
     window.TN_SYNC?.askAgain();
     return;
@@ -553,7 +559,7 @@ onClick(58, function clickViews3(e, b, d, t) {
   return NEXT;
 });
 
-onClick(83, function clickViews4(e, b, d, t) {
+onClick(85, function clickViews5(e, b, d, t) {
   if (d.wz) {
     const v = WV || WB();
     return wZoomAt(v[0] + v[2] / 2, v[1] + v[3] / 2, +d.wz > 0 ? 2 : 0.5);
@@ -587,7 +593,7 @@ onClick(83, function clickViews4(e, b, d, t) {
   return NEXT;
 });
 
-onClick(90, function clickViews5(e, b, d, t) {
+onClick(92, function clickViews6(e, b, d, t) {
   if (d.cvmode) {
     if (d.cvmode === 'auto') {
       delete t.coverPic;
@@ -612,7 +618,7 @@ onClick(90, function clickViews5(e, b, d, t) {
   return NEXT;
 });
 
-onClick(100, function clickViews6(e, b, d, t) {
+onClick(102, function clickViews7(e, b, d, t) {
   if (d.accept) {
     const m = t.members.find(x => x.id === d.accept);
     m.st = 'ok';
@@ -624,13 +630,49 @@ onClick(100, function clickViews6(e, b, d, t) {
   return NEXT;
 });
 
-onClick(102, function clickViews7(e, b, d, t) {
+onClick(104, function clickViews8(e, b, d, t) {
   if (d.rmstop) {
-    t.stops.splice(+d.rmstop, 1);
+    const ri = +d.rmstop;
+    t.stops.splice(ri, 1);
     t.stops[0].from = t.start;
     t.stops.at(-1).to = t.end;
-    t.hbook = {};
-    t.hsw = {};
+    if (ri > 0 && ri < t.stops.length) t.stops[ri - 1].to = t.stops[ri].from;
+    /* 지운 도시의 숙소 기록만 빼고, 뒤 도시들의 숙소 기록·옮기는 날·숙소 경비는 번호를 하나씩 당겨서 그대로 둬요 */
+    const sh = k => {
+      const m = String(k).match(/^(\d+)(.*)$/);
+      if (!m) return k;
+      const i = +m[1];
+      return i === ri ? null : (i > ri ? i - 1 : i) + m[2];
+    };
+    const remap = o => {
+      const n = {};
+      Object.entries(o || {}).forEach(([k, v]) => {
+        if (k === '_hide') {
+          n._hide = v
+            .map(x => {
+              const m = x.match(/^h:([^:]+)(:.*)$/);
+              if (!m) return x;
+              const s2 = sh(m[1]);
+              return s2 === null ? null : 'h:' + s2 + m[2];
+            })
+            .filter(Boolean);
+          return;
+        }
+        const s2 = sh(k);
+        if (s2 !== null) n[s2] = v;
+      });
+      return n;
+    };
+    t.hbook = remap(t.hbook);
+    t.hsw = remap(t.hsw);
+    t.exp = t.exp.filter(x => {
+      const m = (x.src || '').match(/^hotel(.+)$/);
+      if (!m) return true;
+      const s2 = sh(m[1]);
+      if (s2 === null) return false;
+      x.src = 'hotel' + s2;
+      return true;
+    });
     if (t.fp) {
       t.fp.to = mainAps(t.stops[0])[0];
       t.fp.back = mainAps(t.stops.at(-1))[0];
@@ -641,7 +683,7 @@ onClick(102, function clickViews7(e, b, d, t) {
   return NEXT;
 });
 
-onClick(108, function clickViews8(e, b, d, t) {
+onClick(110, function clickViews9(e, b, d, t) {
   if (d.unit) {
     D.set.unit = d.unit;
     S.ks = 1;

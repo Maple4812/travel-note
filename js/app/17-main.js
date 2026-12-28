@@ -193,6 +193,16 @@ document.addEventListener('change', e => {
   if (d.role) {
     const m = t.members.find(x => x.id === d.role);
     if (el.value === 'remove') {
+      const n = t.exp.filter(x => x.payer === d.role || (x.split || []).includes(d.role)).length;
+      if (
+        n &&
+        !confirm(
+          `${mName(t, d.role)}님이 내거나 나눠 낸 경비가 ${n}건 있어요. 빼면 이 사람 몫은 정산에서 빠져요. 그래도 뺄까요?`
+        )
+      ) {
+        render();
+        return invite();
+      }
       t.members = t.members.filter(x => x.id !== d.role);
       toast('액세스를 삭제했어요');
     } else {
@@ -683,7 +693,34 @@ onClick(13, function clickMain(e, b, d, t) {
   return NEXT;
 });
 
-onClick(75, function clickMain2(e, b, d, t) {
+onClick(62, function clickMain2(e, b, d, t) {
+  if (d.act === 'delacct')
+    return modal(
+      `<h3>계정을 삭제할까요?</h3><p class="mut">내 계정과 내가 만든 여행(일정·경비·기록·사진·채팅)이 모두 지워지고 되돌릴 수 없어요. 친구가 만든 여행에서는 빠지고, 그 여행에 내가 쓴 채팅·기록은 이름 없이 남아요.</p><label style="margin-top:12px">확인을 위해 ‘삭제’라고 입력해 주세요<input id="delAc" autocomplete="off" placeholder="삭제" oninput="document.getElementById('delAcGo').disabled=this.value.trim()!=='삭제'"></label><div class="mf"><button class="btn" data-act="close">취소</button><button class="btn ac" id="delAcGo" data-act="delacgo" style="background:var(--red);border-color:var(--red)" disabled>계정 삭제</button></div>`
+    );
+  if (d.act === 'delacgo') {
+    if ($('#delAc')?.value.trim() !== '삭제') return;
+    b.disabled = true;
+    b.textContent = '지우는 중…';
+    (async () => {
+      try {
+        await TN_SYNC.deleteAccount();
+        D.trips = [];
+        D.me = { ...ME };
+        closeM();
+        location.replace(location.pathname);
+      } catch (e) {
+        b.disabled = false;
+        b.textContent = '계정 삭제';
+        toast(e.message || '계정을 삭제하지 못했어요');
+      }
+    })();
+    return;
+  }
+  return NEXT;
+});
+
+onClick(77, function clickMain3(e, b, d, t) {
   if (d.fodet !== undefined) {
     if (e.target.closest('a,button')) return;
     const p = S.foList && S.foList[+d.fodet];

@@ -44,6 +44,11 @@
   let lastErr = null;
   let stopped = false; // 로그아웃 중: 저장·실시간을 멈춰요
   let pulled = false; // 이번 로그인에서 서버 불러오기에 성공했는지
+  // 탭 여러 개: 서버와 주고받는 건 '대표 탭' 하나만 해요. 다른 탭은 대표 탭이 저장한 데이터를 받아 보여 주기만 해요.
+  // (탭마다 서버와 따로 맞추면 같은 기록(META)을 나눠 쓰다가 서로의 변경을 '내가 고친 것'으로 착각해 끝없이 다시 저장했어요)
+  let leader = !(navigator.locks && navigator.locks.request);
+  let paused = false; // 같은 저장이 계속 반복되면 멈춰요 (안전장치)
+  let loopHits = [];
 
   const sb = () => window.TN_AUTH && window.TN_AUTH.client;
   const app = () => window.TN_APP;
@@ -401,6 +406,8 @@
       kind === 'err'
         ? () => {
             app().toast('저장 실패: ' + (lastErr || '알 수 없는 오류') + ' · 다시 시도할게요');
+            paused = false;
+            loopHits = [];
             full();
           }
         : null;
@@ -1114,7 +1121,7 @@
   }
   let current = null; // 지금 돌고 있는 저장/불러오기
   function run(withPull, onlyIds) {
-    if (stopped || !uid || !sb() || !app()) return Promise.resolve(false);
+    if (stopped || paused || !leader || !uid || !sb() || !app()) return Promise.resolve(false);
     if (running) {
       again = true;
       return Promise.resolve(false);
@@ -1132,7 +1139,19 @@
         if (!onlyIds) pulled = true;
       }
       if (!pulled) throw new Error(lastErr || '아직 서버에서 여행을 불러오지 못했어요');
+      const before = localStorage.getItem(META_KEY);
       await push();
+      // 실시간 알림으로 불러온 뒤에 또 저장했다면 기록해 둬요. 1분에 20번이 넘으면 핑퐁으로 보고 멈춰요.
+      if (withPull && onlyIds && localStorage.getItem(META_KEY) !== before) {
+        const now = Date.now();
+        loopHits = loopHits.filter(x => now - x < 60000);
+        loopHits.push(now);
+        if (loopHits.length > 20) {
+          paused = true;
+          stopRealtime();
+          throw new Error('같은 저장이 계속 반복돼서 잠시 멈췄어요. 새로고침하면 다시 시작해요');
+        }
+      }
       await pushMsgs();
       lastErr = null;
       status('ok', '저장됨');
@@ -1147,6 +1166,7 @@
       return false;
     } finally {
       running = false;
+      if (pendingAdopt) adoptOther();
       if (again) schedule();
     }
   }
@@ -1646,6 +1666,14 @@
       return;
     }
     stopped = false;
+    if (!leader) {
+      // 다른 탭이 서버와 주고받는 중: 이 탭은 그 탭이 저장한 데이터를 보여 줘요
+      adoptOther();
+      if (app().loaded) app().loaded();
+      status('ok', '저장됨');
+      Promise.resolve().then(doJoin).then(() => checkInvites(false));
+      return;
+    }
     status('busy', '불러오는 중…');
     full()
       .finally(() => {
@@ -1654,6 +1682,54 @@
       })
       .then(doJoin)
       .then(() => checkInvites(false));
+  }
+
+  // ---------- 탭 여러 개 ----------
+  // 다른 탭이 데이터를 저장하면(localStorage) 이 탭의 데이터도 그것으로 바꿔요.
+  // 대표 탭은 저장·불러오기 중이면 끝난 뒤에 바꾸고, 바꾼 뒤 서버에 올려요(다른 탭에서 고친 것).
+  let pendingAdopt = false;
+  function adoptOther() {
+    pendingAdopt = false;
+    if (!app()) return;
+    if (running) {
+      pendingAdopt = true;
+      return;
+    }
+    if (app().busy && app().busy()) {
+      // 입력 중이면 조금 뒤에 (화면을 다시 그리면 입력이 끊겨요)
+      pendingAdopt = true;
+      setTimeout(() => pendingAdopt && adoptOther(), 700);
+      return;
+    }
+    let n = null;
+    try {
+      n = JSON.parse(localStorage.getItem('tripnote-v4'));
+    } catch (e) {}
+    if (!n || !Array.isArray(n.trips)) return;
+    const changed = app().commit(
+      D => {
+        Object.keys(D).forEach(k => delete D[k]);
+        Object.assign(D, n);
+      },
+      { ifChanged: true }
+    );
+    if (changed && leader && uid) schedule();
+  }
+  window.addEventListener('storage', e => {
+    if (e.key !== 'tripnote-v4' || !e.newValue || !app()) return;
+    if (e.newValue === JSON.stringify(app().data())) return;
+    adoptOther();
+  });
+  if (!leader) {
+    navigator.locks.request('tripnote-sync', () => {
+      // 대표 탭이 됐어요 (처음 연 탭이거나, 대표였던 탭이 닫혔어요)
+      leader = true;
+      adoptOther();
+      if (uid && !stopped) {
+        full().finally(() => startRealtime());
+      }
+      return new Promise(() => {}); // 이 탭이 닫힐 때까지 쥐고 있어요
+    });
   }
 
   // auth.js보다 먼저 또는 나중에 불려도 동작하도록

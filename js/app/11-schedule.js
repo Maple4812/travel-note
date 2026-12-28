@@ -40,7 +40,7 @@ function saveEv(t, o, c, cu, id) {
   if (id) {
     const ev = t.ev.find(x => x.id === id),
       old = evExp(t, ev);
-    Object.assign(ev, o, { auto: 0 });
+    (evHide(t, ev), Object.assign(ev, o, { auto: 0 }));
     if (c && c.a > 0) {
       if (!ev.sid) ev.sid = newSid();
       if (old) {
@@ -475,6 +475,103 @@ async function locPick(i) {
     toast('장소 정보를 불러오지 못했어요');
   }
 }
+/* 숙소 주소 칸: 숙소 이름이나 주소를 적으면 구글 지도 후보를 띄워 고르게 해요. 고르면 그 장소(place id)로 위치가 정해지고,
+   링크(http…)를 붙여 넣으면 후보 없이 예약 링크로 써요 */
+const HLOC = { list: [], sel: -1, t: 0, tok: null };
+const hlChip = nm =>
+  `<span class="lchip">${ic('pin', 13)}<span>구글 지도 위치로 정해졌어요${nm ? ` · ${esc(nm)}` : ''}</span></span>`;
+function hlHide(f) {
+  const b = f?.querySelector('.lsug');
+  if (b) b.hidden = true;
+  HLOC.sel = -1;
+}
+function hlInput(inp) {
+  const f = inp.form;
+  f.querySelector('[name=pid]').value = '';
+  f.querySelector('.hlp').innerHTML = '';
+  clearTimeout(HLOC.t);
+  const q = inp.value.trim();
+  if (q.length < 2 || isU(q) || !(window.TN_CONFIG && TN_CONFIG.mapsKey)) return hlHide(f);
+  HLOC.t = setTimeout(() => hlFetch(f, q), 320);
+}
+async function hlFetch(f, q) {
+  try {
+    await gmpLoad();
+    const P = await google.maps.importLibrary('places');
+    HLOC.tok ??= new P.AutocompleteSessionToken();
+    const t = T(),
+      si = +String(f.dataset.hbf).split('_')[0],
+      c0 = ci(t.stops[si] || t.stops[0]);
+    const { suggestions } = await P.AutocompleteSuggestion.fetchAutocompleteSuggestions({
+      input: q,
+      sessionToken: HLOC.tok,
+      language: 'ko',
+      locationBias: { center: { lat: c0.lat, lng: c0.lon }, radius: 30000 }
+    });
+    if (f.querySelector('[name=addr]')?.value.trim() !== q) return;
+    HLOC.list = suggestions
+      .map(s => s.placePrediction)
+      .filter(Boolean)
+      .slice(0, 6);
+    HLOC.sel = -1;
+    hlShow(f);
+  } catch (e) {
+    hlHide(f);
+  }
+}
+function hlShow(f) {
+  const b = f.querySelector('.lsug');
+  if (!b) return;
+  if (!HLOC.list.length) return hlHide(f);
+  b.innerHTML =
+    HLOC.list
+      .map(
+        (p, i) =>
+          `<button type="button" role="option" class="lso ${i === HLOC.sel ? 'on' : ''}" data-hlpick="${i}" aria-selected="${i === HLOC.sel}">${ic('pin', 14)}<span><b>${esc(p.mainText?.text || p.text?.text || '')}</b><small>${esc(p.secondaryText?.text || '')}</small></span></button>`
+      )
+      .join('') + '<div class="lsft">Google 지도 제공</div>';
+  b.hidden = false;
+}
+function hlKey(e, inp) {
+  const f = inp.form,
+    b = f.querySelector('.lsug');
+  if (!b || b.hidden) return;
+  const n = HLOC.list.length;
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault();
+    HLOC.sel = (HLOC.sel + (e.key === 'ArrowDown' ? 1 : -1) + n) % n;
+    hlShow(f);
+  } else if (e.key === 'Enter' && HLOC.sel >= 0) {
+    e.preventDefault();
+    hlPick(f, HLOC.sel);
+  } else if (e.key === 'Escape') {
+    e.preventDefault();
+    e.stopPropagation();
+    hlHide(f);
+  }
+}
+async function hlPick(f, i) {
+  const p = HLOC.list[i];
+  if (!f || !p) return;
+  hlHide(f);
+  try {
+    const pl = p.toPlace();
+    await pl.fetchFields({ fields: ['displayName', 'formattedAddress', 'location'] });
+    const name = pl.displayName || p.mainText?.text || '',
+      ll = [pl.location.lat(), pl.location.lng()];
+    f.querySelector('[name=addr]').value = pl.formattedAddress || name;
+    f.querySelector('[name=pid]').value = pl.id;
+    const nm = f.querySelector('[name=name]');
+    if (nm && !nm.value.trim()) nm.value = name;
+    const db = geoDB();
+    db['pid:' + pl.id] = { ll, at: Date.now(), s: 'g' };
+    geoSave();
+    HLOC.tok = null;
+    f.querySelector('.hlp').innerHTML = hlChip(name);
+  } catch (e) {
+    toast('장소 정보를 불러오지 못했어요');
+  }
+}
 function evForm(o, isNew) {
   const t = T(),
     days = span(t.start, t.end);
@@ -603,20 +700,45 @@ function fdur(t, d0, a0, z1, z2, d) {
   if (m > 1440) return null;
   return { m, n: Math.floor((tm(d0) - o1 + m + o2) / 1440) };
 }
+/* 자동 일정(항공편·체크인·체크아웃)을 사용자가 지우거나 고치면 그 자리 표시(ak)를 기억해 두고, 다시 만들 때 건너뛰어요.
+   기억은 숙소 기록(hbook._hide)에 함께 저장돼서 다른 기기에서도 유지돼요. 그 예약을 다시 저장하면 기억을 지워요 */
+function evHide(t, e) {
+  if (!e || !e.auto || !e.ak) return;
+  t.hbook = t.hbook || {};
+  const a = t.hbook._hide || (t.hbook._hide = []);
+  if (!a.includes(e.ak)) a.push(e.ak);
+}
+function evShow(t, e) {
+  const a = t?.hbook?._hide;
+  if (a && e?.ak) {
+    const i = a.indexOf(e.ak);
+    if (i >= 0) a.splice(i, 1);
+  }
+}
+function evShowPre(t, p) {
+  const a = t.hbook?._hide;
+  if (a) t.hbook._hide = a.filter(k => !k.startsWith(p));
+}
 function autoEv(t) {
   t.ev = t.ev.filter(e => !e.auto);
+  const hid = new Set(t.hbook?._hide || []),
+    push = (k, o) => {
+      if (!hid.has(k)) t.ev.push({ ...o, ak: k });
+    };
+  let sk = '';
   const b = t.fbook || {},
     f = fpOf(t),
     nm = `${b.air || ''} ${b.no || ''}`.trim();
   const seg = (d, s0, e0, ti, loc, du, memo) => {
     const e1 = e0 && tm(e0) > tm(s0) ? e0 : ft(Math.min(tm(s0) + (du || 120), 1439));
-    t.ev.push({
+    push(sk, {
       ...E(d, s0, e1, ti, 'fly', loc, memo),
       auto: 1,
       ...(memo ? { loc2: memo.split(' → ')[1].split(' (')[0] } : {})
     });
   };
   const bk = (f.diff && f.back) || f.to;
+  sk = 'fo';
   if (b.od)
     seg(
       t.start,
@@ -627,6 +749,7 @@ function autoEv(t) {
       null,
       `${apName(f.from)} (${f.from}) 출발 → ${apName(f.to)} (${f.to}) 도착${b.oa ? ' ' + b.oa : ''}`
     );
+  sk = 'fr';
   if (b.rd)
     seg(
       t.end,
@@ -644,14 +767,14 @@ function autoEv(t) {
       const c1 = h.ci || '15:00',
         c2 = h.co || '11:00';
       const loc = (!isU(h.addr) && h.addr) || h.name,
-        link = h.link || (isU(h.addr) ? h.addr : '');
-      t.ev.push({
+        link = h.pid ? pidLink(h.name, h.pid) : h.link || (isU(h.addr) ? h.addr : '');
+      push('h:' + g.key + ':ci', {
         ...E(g.from, c1, ft(Math.min(tm(c1) + 60, 1440)), `체크인 · ${h.name}`, 'stay', loc),
         link,
         auto: 1
       });
       if (g.to > g.from)
-        t.ev.push({
+        push('h:' + g.key + ':co', {
           ...E(g.to, c2, ft(Math.min(tm(c2) + 60, 1440)), `체크아웃 · ${h.name}`, 'stay', loc),
           link,
           auto: 1
@@ -800,12 +923,14 @@ function endDrag(apply) {
     return ovAsk(t, o, ov, ev.id);
   }
   const old = { d: ev.d, s: ev.s, e: ev.e, auto: ev.auto };
+  evHide(t, ev);
   Object.assign(ev, { d: o.d, s: o.s, e: o.e, auto: 0 });
   S.focus = o.d;
   S.ks = 1;
   render();
   toast(`${mdw(o.d)} ${o.s}로 옮겼어요`, '되돌리기', () => {
     Object.assign(ev, old);
+    if (old.auto) evShow(T(), ev);
     S.ks = 1;
     render();
   });
@@ -870,11 +995,13 @@ function endRz(apply) {
     return ovAsk(t, o, ov, ev.id);
   }
   const old = { s: ev.s, e: ev.e, auto: ev.auto };
+  evHide(t, ev);
   Object.assign(ev, { s: o.s, e: o.e, auto: 0 });
   S.ks = 1;
   render();
   toast(`${o.s}–${shw(o.e)}로 바꿨어요`, '되돌리기', () => {
     Object.assign(ev, old);
+    if (old.auto) evShow(T(), ev);
     S.ks = 1;
     render();
   });
@@ -882,7 +1009,7 @@ function endRz(apply) {
 
 /* ---------- 클릭 처리 (일정표) ----------
  * 숫자는 확인 순서예요. 작은 번호부터 차례로 확인하고, 처리했으면 NEXT가 아닌 값을 돌려줘요. */
-onClick(36, function clickSchedule(e, b, d, t) {
+onClick(37, function clickSchedule(e, b, d, t) {
   if (d.act === 'newev') {
     const day = S.focus || span(t.start, t.end)[0];
     const m = freeAt(t, day, 60);
@@ -896,6 +1023,7 @@ onClick(36, function clickSchedule(e, b, d, t) {
     const id = S.ef?.id,
       ev = t.ev.find(x => x.id === id),
       lx = ev && evKey(ev) ? t.exp.find(x => x.src === evKey(ev)) : null;
+    evHide(t, ev);
     t.ev = t.ev.filter(x => x.id !== id);
     if (lx) t.exp = t.exp.filter(x => x !== lx);
     closeM();
@@ -925,7 +1053,7 @@ onClick(36, function clickSchedule(e, b, d, t) {
   return NEXT;
 });
 
-onClick(55, function clickSchedule2(e, b, d, t) {
+onClick(56, function clickSchedule2(e, b, d, t) {
   if (d.act === 'ovback') {
     const q = S.pend;
     if (!q) return closeM();
@@ -942,7 +1070,7 @@ onClick(55, function clickSchedule2(e, b, d, t) {
   return NEXT;
 });
 
-onClick(78, function clickSchedule3(e, b, d, t) {
+onClick(79, function clickSchedule3(e, b, d, t) {
   if (d.hide) {
     S.hide.has(d.hide) ? S.hide.delete(d.hide) : S.hide.add(d.hide);
     return render();
@@ -963,12 +1091,13 @@ onClick(78, function clickSchedule3(e, b, d, t) {
   return NEXT;
 });
 
-onClick(91, function clickSchedule4(e, b, d, t) {
+onClick(92, function clickSchedule4(e, b, d, t) {
   if (d.evdur) {
     const ev = t.ev.find(x => x.id === S.ef?.id);
     if (!ev) return;
     const ne = Math.max(tm(ev.s) + 15, Math.min(1440, tm(ev.e) + +d.evdur));
     ev.e = ft(ne);
+    evHide(t, ev);
     ev.auto = 0;
     const ov = t.ev.some(
       x => x.id !== ev.id && x.d === ev.d && tm(x.s) < tm(ev.e) && tm(x.e) > tm(ev.s)

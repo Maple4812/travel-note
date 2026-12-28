@@ -25,7 +25,7 @@ function packSug(t) {
     ws = days.map(d => ({ d, ...wx(stopOn(t, d), d) })),
     lo = Math.min(...ws.map(w => w.lo)),
     hi = Math.max(...ws.map(w => w.hi)),
-    rain = ws.filter(w => w.k === 'rain');
+    rain = ws.filter(w => w.k === 'rain' || (w.k === 'avg' && w.pop >= 45));
   if (intl) {
     add('여권', '해외여행 필수');
     add('여권 사본·여권 사진', '분실했을 때 재발급에 필요해요');
@@ -67,7 +67,15 @@ function packSug(t) {
   add('편한 운동화', '');
   if (lo <= 5) add('두꺼운 외투·장갑', `아침 최저 ${deg(lo)}`);
   else if (lo <= 12) add('가벼운 겉옷', `아침 최저 ${deg(lo)}`);
-  if (rain.length) add('접이식 우산', `${rain.map(w => md(w.d)).join(', ')} 비 예보`);
+  if (rain.length) {
+    const fr = rain.filter(w => w.k === 'rain');
+    add(
+      '접이식 우산',
+      fr.length
+        ? `${fr.map(w => md(w.d)).join(', ')} 비 예보`
+        : `평년 비 올 확률 ${Math.max(...rain.map(w => w.pop))}%`
+    );
+  }
   if (hi >= 28) {
     add('선크림·선글라스·모자', `낮 최고 ${deg(hi)}`);
     add('얇고 시원한 옷', '');
@@ -292,7 +300,7 @@ async function viewDoc(id) {
 
 /* ---------- 클릭 처리 (준비물·여행 문서) ----------
  * 숫자는 확인 순서예요. 작은 번호부터 차례로 확인하고, 처리했으면 NEXT가 아닌 값을 돌려줘요. */
-onClick(22, function clickPackDocs(e, b, d, t) {
+onClick(23, function clickPackDocs(e, b, d, t) {
   if (d.act === 'packsug') return packModal(t);
   if (d.act === 'packadd') {
     const sel = [...document.querySelectorAll('[name=ps]:checked')].map(x => S.ps[+x.value]);
@@ -305,12 +313,12 @@ onClick(22, function clickPackDocs(e, b, d, t) {
   return NEXT;
 });
 
-onClick(81, function clickPackDocs2(e, b, d, t) {
+onClick(82, function clickPackDocs2(e, b, d, t) {
   if (d.docv) return viewDoc(d.docv);
   return NEXT;
 });
 
-onClick(87, function clickPackDocs3(e, b, d, t) {
+onClick(88, function clickPackDocs3(e, b, d, t) {
   if (d.docdel) {
     return modal(
       `<h3>이 문서를 지울까요?</h3><p class="mut">이 기기에서 완전히 지워지고 되돌릴 수 없어요.</p><div class="mf"><button class="btn" data-act="close">취소</button><button class="btn ac" style="background:var(--red);border-color:var(--red)" data-docdel2="${d.docdel}">지우기</button></div>`
@@ -327,7 +335,7 @@ onClick(87, function clickPackDocs3(e, b, d, t) {
   return NEXT;
 });
 
-onClick(103, function clickPackDocs4(e, b, d, t) {
+onClick(104, function clickPackDocs4(e, b, d, t) {
   if (d.dp) {
     t.pack.splice(+d.dp, 1);
     return render();

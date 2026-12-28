@@ -330,7 +330,7 @@ function hotelSec(t) {
     .join(
       ''
     )}${affNote()}<button type="button" class="btn sm" data-copy="${esc(`${EN[s.c] || s.c} · ${g.from} ~ ${g.to} (${n}박) · 객실 ${h.rooms}개 · 성인 ${h.adult}명${h.child ? ' · 어린이 ' + h.child + '명' : ''}`)}" data-cmsg="검색 정보를 복사했어요. 사이트 검색창에 붙여 넣으세요" style="justify-self:start">${ic('note', 14)}검색 정보 복사</button></div>
-  <form class="efrm" style="margin:0" data-hbf="${k}"><h3 style="font-size:16px;margin-bottom:8px">예약한 숙소${many ? ' ' + (g.j + 1) : ''}</h3><div class="g2" style="margin:0"><label>숙소 이름<input name="name" value="${esc(b.name || '')}" placeholder="예: 신주쿠 그레이서리 호텔" required></label><label>주소 또는 예약 링크 (선택)<input name="addr" value="${esc(b.addr || b.link || '')}" placeholder="주소는 지도·길찾기에, 링크는 예약 페이지로 쓰여요"></label></div>
+  <form class="efrm" style="margin:0" data-hbf="${k}"><h3 style="font-size:16px;margin-bottom:8px">예약한 숙소${many ? ' ' + (g.j + 1) : ''}</h3><div class="g2" style="margin:0"><label>숙소 이름<input name="name" value="${esc(b.name || '')}" placeholder="예: 신주쿠 그레이서리 호텔" required></label><div class="lfw"><label>주소 또는 예약 링크 (선택)<input name="addr" value="${esc(b.addr || b.link || '')}" placeholder="숙소 이름이나 주소를 적으면 구글 지도 후보가 떠요" autocomplete="off" oninput="hlInput(this)" onkeydown="hlKey(event,this)" onblur="setTimeout(()=>hlHide(this.form),180)" role="combobox" aria-autocomplete="list"></label><div class="lsug" role="listbox" hidden></div><input type="hidden" name="pid" value="${esc(b.pid || '')}"><div class="hlp">${b.pid ? hlChip('') : ''}</div></div></div>
   <div class="g2">${tbtn('hci' + k, b.ci || '15:00', '체크인')}${tbtn('hco' + k, b.co || '11:00', '체크아웃')}<label>총 금액 (원, 선택)<input name="price" inputmode="numeric" value="${b.price || ''}" placeholder="예: 320000"></label></div>
   <div class="mf" style="margin-top:12px">${b.name ? `<button type="button" class="btn dg" data-hbdel="${k}">지우기</button><span class="sp"></span>` : ''}<button class="btn ac">${b.name ? '고치기' : '기록하기'}</button></div></form></div></div>`;
   };
@@ -351,13 +351,12 @@ function hotelSec(t) {
   ${G.map(g => seg(s, i, g, G.length > 1)).join('')}`
   }</div>`;
    })
-   .join('')}
- <p class="note">지금은 Booking.com으로 연결돼요. 아고다·트립닷컴 버튼은 제휴 프로그램에 가입한 뒤 공식 링크로 연결할 예정이에요.</p>`;
+   .join('')}`;
 }
 
 /* ---------- 클릭 처리 (항공권·숙소) ----------
  * 숫자는 확인 순서예요. 작은 번호부터 차례로 확인하고, 처리했으면 NEXT가 아닌 값을 돌려줘요. */
-onClick(45, function clickTravel(e, b, d, t) {
+onClick(46, function clickTravel(e, b, d, t) {
   if (d.sort) {
     S.sort = d.sort;
     return render();
@@ -365,7 +364,7 @@ onClick(45, function clickTravel(e, b, d, t) {
   return NEXT;
 });
 
-onClick(47, function clickTravel2(e, b, d, t) {
+onClick(48, function clickTravel2(e, b, d, t) {
   if (d.apset) {
     const [k, c] = d.apset.split(':'),
       o = fpOf(t);
@@ -378,7 +377,7 @@ onClick(47, function clickTravel2(e, b, d, t) {
   return NEXT;
 });
 
-onClick(50, function clickTravel3(e, b, d, t) {
+onClick(51, function clickTravel3(e, b, d, t) {
   if (d.stp) {
     const [k, f, dl] = d.stp.split(':'),
       o = k === 'f' ? fpOf(t) : hpOf(t);
@@ -400,6 +399,7 @@ onClick(50, function clickTravel3(e, b, d, t) {
   }
   if (d.act === 'fbdel') {
     t.fbook = {};
+    evShowPre(t, 'f');
     syncExp(t, 'flight', '', 0);
     autoEv(t);
     toast('항공편 기록을 지웠어요');
@@ -417,6 +417,7 @@ onClick(50, function clickTravel3(e, b, d, t) {
   if (d.hbdel !== undefined) {
     t.hbook = t.hbook || {};
     delete t.hbook[d.hbdel];
+    evShowPre(t, 'h:' + d.hbdel + ':');
     syncExp(t, 'hotel' + d.hbdel, '', 0);
     autoEv(t);
     toast('숙소 기록을 지웠어요');

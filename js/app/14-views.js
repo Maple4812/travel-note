@@ -272,7 +272,7 @@ function invite() {
  <div class="pls" style="padding-left:0;margin-top:8px">일반 액세스</div>
  <div class="acc"><span class="ico">${ic(t.access === 'link' ? 'globe' : 'lock')}</span><div><select id="acc" aria-label="일반 액세스" ${t.role === 'viewer' ? 'disabled' : ''}><option value="restricted" ${t.access !== 'link' ? 'selected' : ''}>제한됨</option><option value="link" ${t.access === 'link' ? 'selected' : ''}>링크가 있는 모든 사용자</option></select><div class="sub">${t.access === 'link' ? '로그인한 사람은 링크로 들어올 수 있어요' : '초대받은 사람만 열 수 있어요'}</div></div>${t.access === 'link' ? `<select id="lrole" aria-label="링크 권한" ${t.role === 'viewer' ? 'disabled' : ''}><option value="viewer" ${t.lrole !== 'editor' ? 'selected' : ''}>뷰어</option><option value="editor" ${t.lrole === 'editor' ? 'selected' : ''}>편집자</option></select>` : ''}</div>
  <div class="mf">${live ? (link ? `<button class="btn" data-copy="${esc(link)}">${ic('share', 16)}링크 복사</button>` : `<button class="btn" disabled title="계정에 저장되면 링크가 생겨요">${ic('share', 16)}링크 준비 중</button>`) : `<button class="btn" data-copy="https://tripnote.example/t/${esc(t.id)}">${ic('share', 16)}링크 복사</button>`}<span class="sp"></span><button class="btn ac" data-act="close">완료</button></div>
- <p class="note">${live ? (t.access === 'link' ? '링크를 받은 사람은 로그인하면 바로 이 여행에 들어와요. ' : '링크로 들어오게 하려면 일반 액세스를 ‘링크가 있는 모든 사용자’로 바꿔 주세요. ') + '초대 메일은 아직 자동으로 가지 않아요.' : '시제품이라 실제 메일은 가지 않아요. 실제 서비스에서는 로그인·메일 발송 서버가 초대와 권한을 처리해요.'}</p>`);
+ <p class="note">${live ? (t.access === 'link' ? '링크를 받은 사람은 로그인하면 바로 이 여행에 들어와요. ' : '링크로 들어오게 하려면 일반 액세스를 ‘링크가 있는 모든 사용자’로 바꿔 주세요. ') + '초대한 이메일로 로그인하면 초대가 보여요.' : '시제품이라 실제 메일은 가지 않아요. 실제 서비스에서는 로그인·메일 발송 서버가 초대와 권한을 처리해요.'}</p>`);
 }
 function inviteMember(t, m) {
   modal(`<h3>‘${esc(m.name || '동행')}’님을 이메일로 초대</h3><p class="mut" style="font-size:14px">이 이메일로 로그인해 초대를 수락하면, 지금까지 ${esc(m.name || '이 동행')}님 앞으로 적힌 경비와 N빵 기록이 그대로 이어져요.</p>
@@ -333,7 +333,7 @@ function newView() {
 function setView() {
   const s = D.set;
   return `<div class="wrap dt set"><h1 style="font-size:clamp(28px,4vw,40px);font-weight:800">설정</h1>
- <div class="sec"><h3>계정</h3><div class="form2"><label>이름<input data-me="name" value="${esc(D.me.name)}"></label><label>이메일<input type="email" data-me="email" value="${esc(D.me.email)}"></label></div>${window.TN_AUTH ? (S.user ? `<div class="srw"><span>연결된 로그인<small>${esc(S.user.email || '이메일 없음')} · ${{ kakao: '카카오', google: 'Google' }[S.user.provider] || S.user.provider}로 로그인했어요</small></span><button class="btn sm dg" data-act="logout">로그아웃</button></div>` : `<div class="srw"><span>로그인<small>로그인하면 여러 기기에서 쓰고 친구와 함께 고칠 수 있어요</small></span><button class="btn sm ac" data-act="login">로그인</button></div>`) : `<div class="srw"><span>연결된 로그인<small>카카오 · Google 로그인은 실제 서비스(GitHub 버전)에서 동작해요</small></span><span class="chip">예시</span></div>`}</div>
+ <div class="sec"><h3>계정</h3><div class="form2"><label>이름<input data-me="name" value="${esc(D.me.name)}"></label><label>이메일<input type="email" data-me="email" value="${esc(D.me.email)}" ${S.user ? 'readonly title="로그인한 계정의 이메일이라 여기서 바꿀 수 없어요"' : ''}></label></div>${window.TN_AUTH ? (S.user ? `<div class="srw"><span>연결된 로그인<small>${esc(S.user.email || '이메일 없음')} · ${{ kakao: '카카오', google: 'Google' }[S.user.provider] || S.user.provider}로 로그인했어요</small></span><button class="btn sm dg" data-act="logout">로그아웃</button></div>` : `<div class="srw"><span>로그인<small>로그인하면 여러 기기에서 쓰고 친구와 함께 고칠 수 있어요</small></span><button class="btn sm ac" data-act="login">로그인</button></div>`) : `<div class="srw"><span>연결된 로그인<small>카카오 · Google 로그인은 실제 서비스(GitHub 버전)에서 동작해요</small></span><span class="chip">예시</span></div>`}</div>
  <div class="sec"><h3>환경설정</h3><div class="srw"><span>화면 모드<small>시스템을 고르면 기기 설정을 따라가요</small></span><div class="seg">${[
    ['system', '시스템'],
    ['light', '라이트'],
@@ -362,28 +362,27 @@ const link = t => (window.TN_SYNC && TN_SYNC.viewUrl ? TN_SYNC.viewUrl(t) : '');
 /* 공개 보기 링크: 로그인 없이 여행 요약·일정·기록·사진을 볼 수 있는 페이지 (GitHub 버전) */
 function pubBox(t) {
   const live = !!(window.TN_SYNC && TN_SYNC.setPublic && S.user);
-  if (!live) return '<p class="mut">여행 요약(제목·날짜·경로)을 글로 복사해서 보내요.</p>';
+  if (!live)
+    return '<p class="mut">로그인하면 로그인 없이도 볼 수 있는 공개 링크를 만들어 보낼 수 있어요.</p>';
   if (!t.sid)
-    return '<p class="mut">여행 요약을 글로 보내요. 계정에 올라간 여행은 로그인 없이 볼 수 있는 공개 링크도 만들 수 있어요.</p>';
+    return '<p class="mut">이 여행이 계정에 저장되면 로그인 없이 볼 수 있는 공개 링크를 만들 수 있어요.</p>';
   const u = link(t);
   if (u)
     return `<p class="mut">링크를 받은 사람은 로그인 없이 이 여행의 일정, 기록, 사진을 볼 수 있어요. 경비·동행 이메일·준비물·예약 정보·일정 메모는 보이지 않아요.</p><div class="pubu"><input readonly value="${esc(u)}" aria-label="공개 링크" onfocus="this.select()"><a class="btn" href="${esc(u)}" target="_blank" rel="noopener">미리 보기</a>${t.own !== false ? '<button class="btn" data-pub="off">공개 끄기</button>' : ''}</div>`;
   return t.own !== false
-    ? `<p class="mut">요약 글만 보내거나, 로그인 없이 일정·기록·사진을 볼 수 있는 공개 링크를 만들어 함께 보낼 수 있어요.</p><button class="btn ac" data-pub="on" style="margin:4px 0 10px">공개 링크 만들기</button>`
-    : '<p class="mut">여행 요약을 글로 보내요. 여행을 만든 사람이 공개 링크를 켜면 링크도 함께 보낼 수 있어요.</p>';
+    ? `<p class="mut">로그인 없이 일정·기록·사진을 볼 수 있는 공개 링크를 만들어 보낼 수 있어요.</p><button class="btn ac" data-pub="on" style="margin:4px 0 10px">공개 링크 만들기</button>`
+    : '<p class="mut">여행을 만든 사람이 공개 링크를 켜면 여기서 링크를 복사할 수 있어요.</p>';
 }
-const summary = t =>
-  `[여행 노트] ${t.title}\n${t.start} ~ ${t.end} (${nights(t)}박 ${nights(t) + 1}일)\n${t.stops.map(s => s.c).join(' → ')}${t.rate ? '\n' + '★'.repeat(t.rate) : ''}${t.memo ? '\n' + t.memo : ''}${link(t) ? '\n' + link(t) : ''}`;
 
 /* ---------- 클릭 처리 (다른 화면) ----------
  * 숫자는 확인 순서예요. 작은 번호부터 차례로 확인하고, 처리했으면 NEXT가 아닌 값을 돌려줘요. */
-onClick(20, function clickViews(e, b, d, t) {
+onClick(21, function clickViews(e, b, d, t) {
   if (d.act === 'invite') return invite();
   if (d.act === 'cover') return coverModal(t);
   return NEXT;
 });
 
-onClick(28, function clickViews2(e, b, d, t) {
+onClick(29, function clickViews2(e, b, d, t) {
   if (d.act === 'deltrip') {
     const others = t.members.filter(m => m.role !== 'owner').length,
       pics = allPics(t).length,
@@ -495,7 +494,7 @@ onClick(28, function clickViews2(e, b, d, t) {
   return NEXT;
 });
 
-onClick(57, function clickViews3(e, b, d, t) {
+onClick(58, function clickViews3(e, b, d, t) {
   if (d.act === 'login') {
     const A = window.TN_AUTH;
     if (!A) return;
@@ -554,7 +553,7 @@ onClick(57, function clickViews3(e, b, d, t) {
   return NEXT;
 });
 
-onClick(82, function clickViews4(e, b, d, t) {
+onClick(83, function clickViews4(e, b, d, t) {
   if (d.wz) {
     const v = WV || WB();
     return wZoomAt(v[0] + v[2] / 2, v[1] + v[3] / 2, +d.wz > 0 ? 2 : 0.5);
@@ -588,7 +587,7 @@ onClick(82, function clickViews4(e, b, d, t) {
   return NEXT;
 });
 
-onClick(89, function clickViews5(e, b, d, t) {
+onClick(90, function clickViews5(e, b, d, t) {
   if (d.cvmode) {
     if (d.cvmode === 'auto') {
       delete t.coverPic;
@@ -613,7 +612,7 @@ onClick(89, function clickViews5(e, b, d, t) {
   return NEXT;
 });
 
-onClick(99, function clickViews6(e, b, d, t) {
+onClick(100, function clickViews6(e, b, d, t) {
   if (d.accept) {
     const m = t.members.find(x => x.id === d.accept);
     m.st = 'ok';
@@ -625,7 +624,7 @@ onClick(99, function clickViews6(e, b, d, t) {
   return NEXT;
 });
 
-onClick(101, function clickViews7(e, b, d, t) {
+onClick(102, function clickViews7(e, b, d, t) {
   if (d.rmstop) {
     t.stops.splice(+d.rmstop, 1);
     t.stops[0].from = t.start;
@@ -642,7 +641,7 @@ onClick(101, function clickViews7(e, b, d, t) {
   return NEXT;
 });
 
-onClick(107, function clickViews8(e, b, d, t) {
+onClick(108, function clickViews8(e, b, d, t) {
   if (d.unit) {
     D.set.unit = d.unit;
     S.ks = 1;
@@ -661,7 +660,6 @@ onClick(107, function clickViews8(e, b, d, t) {
     );
     return render();
   }
-  if (d.soon) return toast(`${d.soon}는 제휴 프로그램 연동 후 열릴 예정이에요`);
   if (d.copy) return copy(d.copy, d.cmsg || '링크를 복사했어요');
   if (d.pub) {
     if (d.pub === 'off' && !d.ok)
@@ -683,24 +681,6 @@ onClick(107, function clickViews8(e, b, d, t) {
       });
     return;
   }
-  if (d.share) {
-    const txt = summary(t);
-    const m = $('#mailt');
-    if (d.share === 'link') return copy(link(t), '링크를 복사했어요');
-    if (d.share === 'kakao') return copy(txt, '내용을 복사했어요. 카카오톡 대화방에 붙여 넣으세요');
-    if (d.share === 'insta') {
-      copy(txt, '내용을 복사했어요. 인스타그램 DM에 붙여 넣으세요');
-      if (m)
-        m.innerHTML =
-          '인스타그램 DM 열기: <a href="https://www.instagram.com/direct/inbox/" target="_blank" rel="noopener">instagram.com/direct</a>';
-      return;
-    }
-    if (d.share === 'mail') {
-      if (m)
-        m.innerHTML = `<a href="mailto:?subject=${encodeURIComponent(t.title)}&body=${encodeURIComponent(txt)}">메일 앱에서 열기</a> · 열리지 않으면 복사된 내용을 붙여 넣으세요.`;
-      copy(txt, '메일 내용을 복사했어요');
-      return;
-    }
-  }
+  if (d.share === 'link') return copy(link(t), '링크를 복사했어요');
   return NEXT;
 });

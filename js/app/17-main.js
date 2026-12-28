@@ -50,7 +50,7 @@ document.addEventListener('click', e => {
     if (!tr || tr.dataset.cal === k) return;
   }
   const b = e.target.closest(
-    '[data-cal],[data-cd],[data-cm],[data-cpa],[data-cpx],[data-whi],[data-tok],[data-thm],[data-wz],[data-cvmode],[data-cvpick],[data-tabsc],[data-wc],[data-wreset],[data-wgo],[data-wplan],[data-docv],[data-docdel],[data-docdel2],[data-evdur],[data-sv],[data-vday],[data-tmn],[data-tadd],[data-dj],[data-stp],[data-hswdel],[data-apset],[data-apfind],[data-apick],[data-fsel],[data-hbdel],[data-soon],[data-go],[data-act],[data-sec],[data-sort],[data-pf],[data-ph],[data-dx],[data-dp],[data-rate],[data-share],[data-copy],[data-unit],[data-calday],[data-slot],[data-ev],[data-hide],[data-pickfor],[data-pc],[data-pco],[data-ct],[data-accept],[data-bc],[data-xdone],[data-dpic],[data-rmstop],[data-spadd],[data-spc],[data-spcity],[data-spev],[data-fo],[data-foadd],[data-fodet],[data-popen],[data-rtpt],[data-lpick],[data-rtedit],[data-route],[data-fxc],[data-fxr],[data-pub],[data-jsort],[data-fav],[data-fold],[data-lay],[data-invm]'
+    '[data-cal],[data-cd],[data-cm],[data-cpa],[data-cpx],[data-whi],[data-tok],[data-thm],[data-wz],[data-cvmode],[data-cvpick],[data-tabsc],[data-wc],[data-wreset],[data-wgo],[data-wplan],[data-docv],[data-docdel],[data-docdel2],[data-evdur],[data-sv],[data-vday],[data-tmn],[data-tadd],[data-dj],[data-stp],[data-hswdel],[data-apset],[data-apfind],[data-apick],[data-fsel],[data-hbdel],[data-go],[data-act],[data-sec],[data-sort],[data-pf],[data-ph],[data-dx],[data-dp],[data-rate],[data-share],[data-copy],[data-unit],[data-calday],[data-slot],[data-ev],[data-hide],[data-pickfor],[data-pc],[data-pco],[data-ct],[data-accept],[data-bc],[data-xdone],[data-dpic],[data-rmstop],[data-spadd],[data-spc],[data-spcity],[data-spev],[data-fo],[data-foadd],[data-fodet],[data-popen],[data-rtpt],[data-lpick],[data-hlpick],[data-rtedit],[data-route],[data-fxc],[data-fxr],[data-pub],[data-jsort],[data-fav],[data-fold],[data-lay],[data-invm]'
   );
   if (!b) return;
   const d = b.dataset,
@@ -172,7 +172,21 @@ document.addEventListener('change', e => {
     return toast('저장했어요');
   }
   if (d.me) {
+    if (d.me === 'email' && S.user) return;
     D.me[d.me] = el.value;
+    if (d.me === 'name' && S.user && window.TN_AUTH?.setName) {
+      const v = el.value.trim();
+      if (!v) {
+        D.me.name = S.user.name || D.me.name;
+        render();
+        return toast('이름을 적어 주세요');
+      }
+      TN_AUTH.setName(v)
+        .then(() => toast('이름을 저장했어요. 함께하는 사람들에게도 이 이름으로 보여요'))
+        .catch(() => toast('이름을 저장하지 못했어요. 인터넷 연결을 확인해 주세요'));
+      render();
+      return;
+    }
     render();
     return toast('저장했어요');
   }
@@ -361,6 +375,7 @@ document.addEventListener('submit', e => {
     };
     if (!b.od && !b.rd) return toast('가는 편이나 오는 편 출발 시간을 골라 주세요');
     t.fbook = b;
+    evShowPre(t, 'f');
     syncExp(t, 'flight', `항공권 ${b.air}`.trim(), b.price, '교통');
     autoEv(t);
     toast('항공편을 기록하고 일정표에 넣었어요');
@@ -374,12 +389,14 @@ document.addEventListener('submit', e => {
       name: fd.get('name').trim(),
       addr: isU(fd.get('addr')) ? '' : fd.get('addr').trim(),
       link: isU(fd.get('addr')) ? fd.get('addr').trim() : '',
+      pid: isU(fd.get('addr')) ? '' : String(fd.get('pid') || ''),
       ci: $('#hci' + i).value || '15:00',
       co: $('#hco' + i).value || '11:00',
       price: parseInt(String(fd.get('price')).replace(/[^0-9]/g, '')) || 0
     };
     t.hbook = t.hbook || {};
     t.hbook[i] = b;
+    evShowPre(t, 'h:' + i + ':');
     syncExp(t, 'hotel' + i, `숙소 · ${b.name}`, b.price, '숙소');
     autoEv(t);
     toast('숙소를 기록하고 체크인·체크아웃을 일정표에 넣었어요');
@@ -642,6 +659,10 @@ onClick(13, function clickMain(e, b, d, t) {
     locPick(+d.lpick);
     return;
   }
+  if (d.hlpick !== undefined) {
+    hlPick(b.closest('form'), +d.hlpick);
+    return;
+  }
   if (d.act === 'locclear') {
     S.efPick = false;
     $('#eLp').innerHTML = '';
@@ -662,7 +683,7 @@ onClick(13, function clickMain(e, b, d, t) {
   return NEXT;
 });
 
-onClick(74, function clickMain2(e, b, d, t) {
+onClick(75, function clickMain2(e, b, d, t) {
   if (d.fodet !== undefined) {
     if (e.target.closest('a,button')) return;
     const p = S.foList && S.foList[+d.fodet];

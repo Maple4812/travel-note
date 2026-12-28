@@ -48,6 +48,8 @@ function detail0(t, k) {
     if (Math.min(...ws.map(w => w.lo)) < 6) tips.push('아침저녁이 추워요. 두꺼운 외투를 챙기세요.');
     if (ws.some(w => w.k === 'rain'))
       tips.push('비 예보가 있는 날이 있어요. 접이식 우산을 챙기세요.');
+    else if (ws.some(w => w.k === 'avg' && w.pop >= 45))
+      tips.push('평년에 비가 잦은 시기예요. 접이식 우산을 챙기세요.');
     if (ws.some(w => w.k === 'snow')) tips.push('눈 예보가 있어요. 미끄럽지 않은 신발을 챙기세요.');
     if (Math.max(...ws.map(w => w.hi)) > 30)
       tips.push('한낮 기온이 30도를 넘어요. 선크림과 물을 챙기세요.');
@@ -143,7 +145,7 @@ function detail0(t, k) {
     .filter(j => j.pic)
     .map(j => `<div><img src="${esc(j.pic)}" alt="일기 사진"></div>`)
     .join('')}</div></div>
-  <div class="sec"><h3>${done ? '내 여행 공유하기' : '친구에게 공유하기'}</h3>${pubBox(t)}<div class="share"><button class="btn" data-share="kakao">카카오톡</button><button class="btn" data-share="insta">인스타그램 DM</button><button class="btn" data-share="mail">메일</button>${link(t) ? '<button class="btn" data-share="link">링크 복사</button>' : ''}</div><p class="note" id="mailt"></p></div>
+  <div class="sec"><h3>${done ? '내 여행 공유하기' : '친구에게 공유하기'}</h3>${pubBox(t)}${link(t) ? '<div class="share"><button class="btn" data-share="link">링크 복사</button></div>' : ''}</div>
   ${done ? `<div class="sec"><h3>다음 여행</h3><p class="mut">도시와 일정 구성을 그대로 복사해 새 계획을 만들거나, 이 여행을 다시 계획 중으로 되돌릴 수 있어요.</p><div class="share"><button class="btn ac" data-act="replan">이 여행으로 새 계획</button><button class="btn" data-act="unfinish">${ic('undo', 16)}계획 중으로 되돌리기</button></div></div>` : ''}</div></div>`;
   }
   return h;
@@ -151,7 +153,7 @@ function detail0(t, k) {
 
 /* ---------- 클릭 처리 (섹션 화면) ----------
  * 숫자는 확인 순서예요. 작은 번호부터 차례로 확인하고, 처리했으면 NEXT가 아닌 값을 돌려줘요. */
-onClick(66, function clickDetail(e, b, d, t) {
+onClick(67, function clickDetail(e, b, d, t) {
   if (d.jsort) {
     if (d.jsort === 'new' || d.jsort === 'old') D.set.jold = d.jsort === 'old';
     else D.set.jsort = d.jsort;
@@ -161,7 +163,7 @@ onClick(66, function clickDetail(e, b, d, t) {
   return NEXT;
 });
 
-onClick(104, function clickDetail2(e, b, d, t) {
+onClick(105, function clickDetail2(e, b, d, t) {
   if (d.dj) {
     if (!d.ok)
       return modal(

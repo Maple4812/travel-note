@@ -123,6 +123,17 @@ window.TN_onAuth = u => {
   S.user = u || null;
   if (u) {
     D.me = { ...D.me, name: u.name || D.me.name, email: u.email || D.me.email };
+    if (!prev && TN_AUTH.myName)
+      TN_AUTH.myName()
+        .then(n => {
+          if (n && n !== D.me.name) {
+            D.me.name = n;
+            save();
+            S.ks = 1;
+            render();
+          }
+        })
+        .catch(() => {});
     try {
       localStorage.setItem('tripnote-v4', JSON.stringify(D));
     } catch (e) {}
@@ -292,7 +303,7 @@ onClick(11, function clickLayout(e, b, d, t) {
   return NEXT;
 });
 
-onClick(19, function clickLayout2(e, b, d, t) {
+onClick(20, function clickLayout2(e, b, d, t) {
   if (d.act === 'side') {
     S.mob ? $('#app').classList.toggle('mopen') : $('#app').classList.toggle('closed');
     setTimeout(drawRoute, 340);
@@ -301,7 +312,7 @@ onClick(19, function clickLayout2(e, b, d, t) {
   return NEXT;
 });
 
-onClick(40, function clickLayout3(e, b, d, t) {
+onClick(41, function clickLayout3(e, b, d, t) {
   if (d.tabsc) {
     const tb = $('#tabs');
     tb?.scrollBy({ left: +d.tabsc * Math.max(160, tb.clientWidth * 0.6), behavior: 'smooth' });
@@ -310,7 +321,7 @@ onClick(40, function clickLayout3(e, b, d, t) {
   return NEXT;
 });
 
-onClick(43, function clickLayout4(e, b, d, t) {
+onClick(44, function clickLayout4(e, b, d, t) {
   if (d.sec !== undefined) {
     if (S.tabDrag && b.closest('#tabs')) return;
     const sw = S.view === 'trip' && !!S.sec && !!d.sec;

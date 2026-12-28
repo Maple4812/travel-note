@@ -166,38 +166,60 @@ function chatEl() {
   );
   /* 일부 마우스 프로그램(부드러운 스크롤 등)은 휠 신호 없이 화면을 직접 스크롤시켜요. 그래서 마우스가 창 위에 있는 동안
     뒤 화면이 움직이면 그만큼 되돌리고, 그 양을 채팅 목록에 넘겨요 */
-  const CHV = { on: false, pos: new Map() };
-  el.addEventListener('pointerenter', () => {
-    CHV.on = true;
-    CHV.pos.clear();
-    [
-      document.scrollingElement,
-      $('#view'),
-      ...document.querySelectorAll('#view .ttw,#view [class*=scroll]')
-    ].forEach(g => {
-      if (g) CHV.pos.set(g, g.scrollTop);
-    });
-  });
-  el.addEventListener('pointerleave', () => {
+  /* 일부 마우스 프로그램(부드러운 스크롤)은 휠 신호 없이 '페이지의 주 스크롤 칸'을 직접 스크롤시켜요.
+    그래서 마우스가 채팅 창 위에 있는 동안만 일정표 칸을 잠그고, 그 자리에 보이지 않는 칸을 둬요.
+    그 칸이 움직이면 같은 양만큼 채팅을 움직이고 칸은 가운데로 되돌려요(화면에 그려지는 건 없어요) */
+  const CHV = { on: false, mid: 0, sp: null };
+  const chvOff = () => {
+    if (!CHV.on) return;
     CHV.on = false;
-    CHV.pos.clear();
-  });
+    const H = document.documentElement,
+      B = document.body,
+      v = $('#view');
+    CHV.sp?.remove();
+    H.style.overflowY = '';
+    H.style.scrollbarWidth = '';
+    B.style.position = '';
+    B.style.inset = '';
+    if (v) v.style.overflowY = '';
+  };
+  const chvOn = () => {
+    if (CHV.on || !el.classList.contains('on') || matchMedia('(max-width:820px)').matches) return;
+    const H = document.documentElement,
+      B = document.body,
+      v = $('#view');
+    if (!CHV.sp) {
+      CHV.sp = document.createElement('div');
+      CHV.sp.setAttribute('aria-hidden', 'true');
+      CHV.sp.style.cssText = 'height:400vh;width:1px;pointer-events:none;visibility:hidden';
+    }
+    CHV.on = true;
+    B.style.position = 'fixed';
+    B.style.inset = '0';
+    H.style.overflowY = 'auto';
+    H.style.scrollbarWidth = 'none';
+    H.append(CHV.sp);
+    if (v) v.style.overflowY = 'hidden';
+    CHV.mid = Math.round((H.scrollHeight - innerHeight) / 2);
+    H.scrollTop = CHV.mid;
+  };
+  el.addEventListener('pointerenter', chvOn);
+  el.addEventListener('pointerleave', chvOff);
+  window.TN_CHVOFF = chvOff;
   document.addEventListener(
     'scroll',
     e => {
-      if (!CHV.on || !el.classList.contains('on')) return;
-      const g = e.target === document ? document.scrollingElement : e.target;
-      if (!g || !g.nodeType || el.contains(g)) return;
-      const prev = CHV.pos.has(g) ? CHV.pos.get(g) : null;
-      if (prev === null) {
-        CHV.pos.set(g, g.scrollTop);
+      if (!CHV.on || e.target !== document) return;
+      if (!el.classList.contains('on')) {
+        chvOff();
         return;
       }
-      const d = g.scrollTop - prev;
-      if (!d) return;
-      g.scrollTop = prev;
+      const H = document.documentElement,
+        d = H.scrollTop - CHV.mid;
+      if (Math.abs(d) < 1) return;
       const s = el.querySelector('.chsl') || el.querySelector('.chl');
       if (s) s.scrollTop += d;
+      H.scrollTop = CHV.mid;
     },
     true
   );
@@ -237,6 +259,7 @@ function chatToggle(on) {
   CH.open = on;
   CH.sheet = '';
   CH.sel = '';
+  if (!on) window.TN_CHVOFF?.();
   chatSync();
   const el = $('#chat');
   if (on) {

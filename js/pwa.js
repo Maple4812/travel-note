@@ -1,4 +1,4 @@
-/* 다비아 — 앱처럼 쓰기 (PWA)
+/* 여행 노트 — 앱처럼 쓰기 (PWA)
  *
  * 하는 일
  *  1) 서비스 워커(sw.js)를 등록해서, 인터넷이 없어도 앱이 열리게 해요.
@@ -83,6 +83,6 @@
           if (document.visibilityState === 'visible') reg.update().catch(() => {});
         });
       })
-      .catch(e => console.warn('[다비아] 오프라인 기능을 켜지 못했어요:', e));
+      .catch(e => console.warn('[여행 노트] 오프라인 기능을 켜지 못했어요:', e));
   });
 })();

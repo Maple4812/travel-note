@@ -655,7 +655,7 @@ function spotsSec(t) {
   <h3>${esc(x.n)}</h3><small class="mut lo">${esc(x.lo)}</small><p>${esc(x.ds)}</p>
   <div class="spb"><a class="btn sm" href="${gmq(x.lo + ' ' + s.c)}" target="_blank" rel="noopener">${ic('pin', 15)}지도·평점 보기</a>${ev ? `<button class="btn sm ok" data-spev="${ev.id}" title="일정에 있어요 · 눌러서 보기">${ic('chk', 15)}일정 ${md(ev.d)} ${ev.s}</button>` : `<button class="btn sm ac" data-spadd="${esc(x.k)}">${ic('plus', 15)}일정에 추가</button>`}</div></div>`;
   }).join('')}</div>
- <p class="note">관광지 목록은 다비아가 직접 정리한 것이고 평점은 담지 않았어요. 영업시간·휴무·공사 여부는 방문 전에 지도에서 꼭 확인하세요.</p>`;
+ <p class="note">관광지 목록은 여행 노트가 직접 정리한 것이고 평점은 담지 않았어요. 영업시간·휴무·공사 여부는 방문 전에 지도에서 꼭 확인하세요.</p>`;
   return h;
 }
 const FTY = [

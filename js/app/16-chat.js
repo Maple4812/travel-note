@@ -135,6 +135,44 @@ function chatSheet(t) {
   return `<div class="chsheet"><div class="chsh"><div class="seg"><button type="button" class="${ev ? 'on' : ''}" data-chsheet="ev">일정</button><button type="button" class="${ev ? '' : 'on'}" data-chsheet="exp">경비</button></div><span class="sp"></span><button type="button" class="ib" data-chsheet="" aria-label="닫기">${ic('x', 16)}</button></div>
  <div class="chsl">${items.length ? items.map(x => (ev ? `<button type="button" data-chcard="ev:${x.id}">${ic('clk', 15)}<span><b>${esc(x.title)}</b><small>${mdw(x.d)} ${x.s}–${shw(x.e)}${x.loc ? ' · ' + esc(x.loc) : ''}</small></span></button>` : `<button type="button" data-chcard="exp:${x.id}">${ic('won', 15)}<span><b>${esc(x.x)}</b><small>${money(x.a, x.cur)}${x.d ? ' · ' + mdw(x.d) : ''}</small></span></button>`)).join('') : `<p class="empty" style="margin:14px">${ev ? '아직 일정이 없어요' : '아직 경비가 없어요'}</p>`}</div></div>`;
 }
+/* 채팅 목록 부드러운 스크롤: 휠을 여러 번 굴리면 목표 위치가 쌓이고, 매 프레임 남은 거리의 일부씩 따라가요 */
+const CHS = { el: null, to: 0, raf: 0 };
+function chClamp(s, v) {
+  return Math.max(0, Math.min(s.scrollHeight - s.clientHeight, v));
+}
+function chSmooth(s, d) {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    s.scrollTop += d;
+    return;
+  }
+  if (CHS.el !== s || !CHS.raf) {
+    cancelAnimationFrame(CHS.raf);
+    CHS.raf = 0;
+    CHS.el = s;
+    CHS.to = s.scrollTop;
+  }
+  CHS.to = chClamp(s, CHS.to + d);
+  if (CHS.raf) return;
+  const step = () => {
+    const c = s.scrollTop,
+      diff = CHS.to - c;
+    if (Math.abs(diff) < 1 || !s.isConnected) {
+      if (s.isConnected) s.scrollTop = CHS.to;
+      CHS.raf = 0;
+      return;
+    }
+    let m = diff * 0.22;
+    if (Math.abs(m) < 1) m = Math.sign(diff);
+    s.scrollTop = c + m;
+    if (s.scrollTop === c) {
+      s.scrollTop = CHS.to;
+      CHS.raf = 0;
+      return;
+    }
+    CHS.raf = requestAnimationFrame(step);
+  };
+  CHS.raf = requestAnimationFrame(step);
+}
 function chatEl() {
   let el = $('#chat');
   if (el) return el;
@@ -160,16 +198,14 @@ function chatEl() {
       if (s && s.tagName === 'TEXTAREA' && s.scrollHeight <= s.clientHeight + 1) s = null;
       s = s || el.querySelector('.chsl') || el.querySelector('.chl');
       e.preventDefault();
-      if (s) s.scrollTop += dy;
+      if (s) chSmooth(s, dy);
     },
     { passive: false }
   );
-  /* 일부 마우스 프로그램(부드러운 스크롤 등)은 휠 신호 없이 화면을 직접 스크롤시켜요. 그래서 마우스가 창 위에 있는 동안
-    뒤 화면이 움직이면 그만큼 되돌리고, 그 양을 채팅 목록에 넘겨요 */
   /* 일부 마우스 프로그램(부드러운 스크롤)은 휠 신호 없이 '페이지의 주 스크롤 칸'을 직접 스크롤시켜요.
     그래서 마우스가 채팅 창 위에 있는 동안만 일정표 칸을 잠그고, 그 자리에 보이지 않는 칸을 둬요.
-    그 칸이 움직이면 같은 양만큼 채팅을 움직이고 칸은 가운데로 되돌려요(화면에 그려지는 건 없어요) */
-  const CHV = { on: false, mid: 0, sp: null, last: 0, t: 0 };
+    그 칸이 움직인 만큼 채팅을 움직여요. 칸은 스크롤이 멈춘 뒤(또는 끝에 가까워지면)에만 가운데로 되돌려서, 프로그램의 부드러운 움직임이 끊기지 않아요 */
+  const CHV = { on: false, mid: 0, prev: 0, sp: null, last: 0, t: 0, rc: 0 };
   const chvOff = () => {
     clearTimeout(CHV.t);
     if (!CHV.on) return;
@@ -205,6 +241,7 @@ function chatEl() {
     if (v) v.style.overflowY = 'hidden';
     CHV.mid = Math.round((H.scrollHeight - innerHeight) / 2);
     H.scrollTop = CHV.mid;
+    CHV.prev = H.scrollTop;
   };
   el.addEventListener('pointerenter', chvOn);
   /* 채팅에서 스크롤하던 중에 마우스가 창 밖으로 나가도, 스크롤이 멈출 때까지는 계속 채팅만 움직여요 */
@@ -228,12 +265,28 @@ function chatEl() {
         return;
       }
       const H = document.documentElement,
-        d = H.scrollTop - CHV.mid;
-      if (Math.abs(d) < 1) return;
+        cur = H.scrollTop,
+        d = cur - CHV.prev;
+      CHV.prev = cur;
+      if (Math.abs(d) < 0.5) return;
       CHV.last = Date.now();
       const s = el.querySelector('.chsl') || el.querySelector('.chl');
-      if (s) s.scrollTop += d;
-      H.scrollTop = CHV.mid;
+      if (s) {
+        if (CHS.raf && CHS.el === s) CHS.to = chClamp(s, CHS.to + d);
+        else s.scrollTop += d;
+      }
+      const room = H.scrollHeight - innerHeight;
+      clearTimeout(CHV.rc);
+      if (cur < innerHeight * 0.5 || cur > room - innerHeight * 0.5) {
+        H.scrollTop = CHV.mid;
+        CHV.prev = H.scrollTop;
+      } else
+        CHV.rc = setTimeout(() => {
+          if (CHV.on) {
+            H.scrollTop = CHV.mid;
+            CHV.prev = H.scrollTop;
+          }
+        }, 500);
     },
     true
   );
@@ -284,7 +337,13 @@ function chatToggle(on) {
 function chatScroll(force) {
   const l = $('#chL');
   if (!l) return;
-  if (force || l.scrollHeight - l.scrollTop - l.clientHeight < 120) l.scrollTop = l.scrollHeight;
+  if (force || l.scrollHeight - l.scrollTop - l.clientHeight < 120) {
+    if (CHS.el === l) {
+      cancelAnimationFrame(CHS.raf);
+      CHS.raf = 0;
+    }
+    l.scrollTop = l.scrollHeight;
+  }
 }
 /* render()가 끝날 때마다 불려요: 버튼 모양, 안 읽은 수, 열린 창 내용 */
 function chatSync() {

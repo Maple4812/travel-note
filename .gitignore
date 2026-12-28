@@ -21,3 +21,7 @@ build/
 # 로그
 *.log
 npm-debug.log*
+
+# 시험할 때 생기는 것
+tests/.cache/
+__pycache__/

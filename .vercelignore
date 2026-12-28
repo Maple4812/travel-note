@@ -1,0 +1,4 @@
+# 사이트에 올리지 않을 것 (시험 파일, 설정)
+tests/
+.github/
+pytest.ini

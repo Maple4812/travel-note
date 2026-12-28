@@ -137,6 +137,23 @@ function modal(h) {
   $('#md').innerHTML = h;
   $('#ov').classList.add('on');
 }
+/* 바깥 클릭으로 닫기: 누른 곳과 뗀 곳이 모두 바깥(배경)일 때만. 창 안에서 끌다가 바깥에서 떼면 닫지 않아요 */
+let DOWNT = null,
+  UPT = null;
+document.addEventListener(
+  'pointerdown',
+  e => {
+    DOWNT = e.target;
+  },
+  true
+);
+document.addEventListener(
+  'pointerup',
+  e => {
+    UPT = e.target;
+  },
+  true
+);
 const closeM = () => $('#ov').classList.remove('on');
 
 /* 클릭 처리 등록: 각 파일이 onClick(순서, 함수)로 자기 버튼 처리를 등록해요.

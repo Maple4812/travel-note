@@ -276,7 +276,7 @@ const ro = new ResizeObserver(() => drawRoute());
  * 숫자는 확인 순서예요. 작은 번호부터 차례로 확인하고, 처리했으면 NEXT가 아닌 값을 돌려줘요. */
 onClick(11, function clickLayout(e, b, d, t) {
   if (d.act === 'close') {
-    if (e.target === b || b.tagName === 'BUTTON') closeM();
+    if ((e.target === b && DOWNT === b && UPT === b) || b.tagName === 'BUTTON') closeM();
     return;
   }
   if (d.go) {

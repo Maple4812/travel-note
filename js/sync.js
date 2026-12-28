@@ -1,4 +1,4 @@
-/* 여행 노트 — 서버 저장 (1단계: 여행 기본 정보와 도시)
+/* 다비아 — 서버 저장 (1단계: 여행 기본 정보와 도시)
  *
  * 저장하는 것: 여행 기본 정보 · 도시 (1단계), 일정 · 일정 분류 (2단계), 멤버 · 경비 · N빵 (3단계),
  *             준비물 · 여행 기록 · 사진 · 대표 사진 (4단계)
@@ -1118,7 +1118,7 @@
       return true;
     } catch (e) {
       lastErr = (e && (e.message || e.error_description)) || String(e);
-      console.warn('[여행 노트] 서버 저장 실패:', e);
+      console.warn('[다비아] 서버 저장 실패:', e);
       status(
         'err',
         navigator.onLine === false ? '오프라인 · 이 기기에 저장됨' : '저장 실패 · 다시 시도'

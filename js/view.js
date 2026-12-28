@@ -1,4 +1,4 @@
-/* 여행 노트 — 공개 보기 페이지 (view.html?p=토큰)
+/* 다비아 — 공개 보기 페이지 (view.html?p=토큰)
  * 로그인 없이, 여행 주인이 공개한 여행의 요약·일정·기록·사진만 보여 줘요.
  * 데이터는 public_trip(토큰) 함수 하나로 받아요. 경비·동행·준비물·예약 정보는 서버에서부터 오지 않아요.
  */
@@ -49,9 +49,9 @@
   const shw = t => (t === '23:59' ? '24:00' : t);
 
   function fail(title, msg) {
-    document.title = '여행 노트';
+    document.title = '다비아';
     $('#v').innerHTML =
-      `<div class="vempty"><div class="big">🧳</div><h1>${esc(title)}</h1><p>${esc(msg)}</p><a class="btn ac" href="./">여행 노트 열기</a></div>`;
+      `<div class="vempty"><div class="big">🧳</div><h1>${esc(title)}</h1><p>${esc(msg)}</p><a class="btn ac" href="./">다비아 열기</a></div>`;
   }
 
   async function signed(sb, paths) {
@@ -82,7 +82,7 @@
           `<span class="stop"><b>${esc(s.c)}</b><small>${esc(CO[s.co] || s.co)} · ${md(s.from)}–${md(s.to)}</small></span>`
       )
       .join('<i class="arr">→</i>');
-    document.title = `${T.title} · 여행 노트`;
+    document.title = `${T.title} · 다비아`;
 
     // 일정: 날짜별로
     const days = {};
@@ -152,7 +152,7 @@
     const C = window.TN_CONFIG || {};
     if (!tok) return fail('링크가 올바르지 않아요', '받은 링크 전체를 다시 열어 보세요.');
     if (!C.supabaseUrl || !C.supabaseKey || !window.supabase)
-      return fail('잠시 후 다시 열어 주세요', '여행 노트 서버에 연결하지 못했어요.');
+      return fail('잠시 후 다시 열어 주세요', '다비아 서버에 연결하지 못했어요.');
     const sb = window.supabase.createClient(C.supabaseUrl, C.supabaseKey, {
       auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }
     });

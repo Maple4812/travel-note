@@ -1,0 +1,7 @@
+# 다비아 — 검색 로봇 안내
+# 공개 보기 페이지(view.html, 친구 여행 일정)는 페이지 안의 noindex 표시로 검색에서 빼요.
+# (여기서 막으면 로봇이 그 표시를 못 읽고, 카카오톡 링크 미리보기도 막혀서 막지 않아요)
+User-agent: *
+Allow: /
+
+Sitemap: https://travel-note-roan.vercel.app/sitemap.xml

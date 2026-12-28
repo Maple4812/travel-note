@@ -3506,6 +3506,10 @@ body.ldrag {
   background: linear-gradient(160deg, var(--sky), var(--acs));
   position: relative;
 }
+.rtgmb {
+  position: absolute;
+  inset: 0;
+}
 .rtgm .rtmap {
   height: 100%;
   width: 100%;
@@ -3560,6 +3564,111 @@ body.ldrag {
     max-height: none;
     overflow: visible;
   }
+}
+.lfw {
+  position: relative;
+  display: grid;
+  gap: 6px;
+}
+.lsug {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(100% - 2px);
+  z-index: 30;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.14);
+  padding: 4px;
+  max-height: 300px;
+  overflow: auto;
+}
+.lsug[hidden] {
+  display: none;
+}
+.lso {
+  all: unset;
+  box-sizing: border-box;
+  width: 100%;
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 8px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+  color: var(--ink);
+}
+.lso svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--mut);
+}
+.lso span {
+  display: grid;
+  min-width: 0;
+  line-height: 1.3;
+}
+.lso b {
+  font-size: 14px;
+  font-weight: 650;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lso small {
+  font-size: 12px;
+  color: var(--mut);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lso:hover,
+.lso.on {
+  background: color-mix(in srgb, var(--ac) 10%, transparent);
+}
+.lsft {
+  text-align: right;
+  font:
+    400 11px/1 Roboto,
+    Arial,
+    sans-serif;
+  color: var(--mut);
+  padding: 6px 8px 4px;
+}
+.lchip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ac);
+  background: color-mix(in srgb, var(--ac) 9%, transparent);
+  border-radius: 99px;
+  padding: 4px 6px 4px 10px;
+  max-width: 100%;
+}
+.lchip > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lchip button {
+  all: unset;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  color: var(--ac);
+}
+.lchip button:hover {
+  background: color-mix(in srgb, var(--ac) 18%, transparent);
+}
+.rte .rtfix {
+  margin-left: auto;
+  flex: none;
 }
 .tbk {
   flex: none;

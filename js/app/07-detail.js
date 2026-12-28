@@ -293,7 +293,7 @@ async function acPick(i) {
 
 /* ---------- 클릭 처리 (섹션 화면) ----------
  * 숫자는 확인 순서예요. 작은 번호부터 차례로 확인하고, 처리했으면 NEXT가 아닌 값을 돌려줘요. */
-onClick(80, function clickDetail(e, b, d, t) {
+onClick(83, function clickDetail(e, b, d, t) {
   if (d.jsort) {
     if (d.jsort === 'new' || d.jsort === 'old') D.set.jold = d.jsort === 'old';
     else D.set.jsort = d.jsort;
@@ -303,7 +303,7 @@ onClick(80, function clickDetail(e, b, d, t) {
   return NEXT;
 });
 
-onClick(118, function clickDetail2(e, b, d, t) {
+onClick(121, function clickDetail2(e, b, d, t) {
   if (d.dj) {
     if (!d.ok)
       return modal(

@@ -149,16 +149,31 @@ function wZoomClient(x, y, dy) {
   const p = wSvgPt({ clientX: x, clientY: y });
   wZoomNow(p.x, p.y, Math.exp(-dy * 0.0022));
 }
+/* 지도 칸 안에서 스스로 스크롤되는 곳(나라 정보·여행 목록)을 찾아요 */
+function wScroller(el) {
+  while (el && !el.classList?.contains('wbox')) {
+    if (
+      el.scrollHeight > el.clientHeight + 1 &&
+      /(auto|scroll)/.test(getComputedStyle(el).overflowY)
+    )
+      return el;
+    el = el.parentElement;
+  }
+  return null;
+}
 document.addEventListener(
   'wheel',
   e => {
     if (!e.target.closest?.('.wbox') || !WORLD) return;
-    e.preventDefault();
-    if (
-      e.target.closest('.wpan') &&
-      e.target.closest('.wpan').scrollHeight > e.target.closest('.wpan').clientHeight
-    )
+    if (e.target.closest('.wpan')) {
+      const sc = wScroller(e.target);
+      if (sc && !e.ctrlKey) {
+        e.preventDefault();
+        sc.scrollTop += e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY;
+      } else e.preventDefault();
       return;
+    }
+    e.preventDefault();
     const dy = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaMode === 2 ? e.deltaY * 400 : e.deltaY;
     wZoomClient(e.clientX, e.clientY, Math.max(-240, Math.min(240, dy)));
   },
@@ -249,7 +264,11 @@ document.addEventListener(
     WDS.prev = cur;
     if (Math.abs(d) < 0.5) return;
     WDS.last = Date.now();
-    wZoomClient(WDS.x, WDS.y, Math.max(-240, Math.min(240, d)));
+    const ov = document.elementFromPoint(WDS.x, WDS.y);
+    if (ov && ov.closest('.wpan')) {
+      const sc = wScroller(ov);
+      if (sc) sc.scrollTop += d;
+    } else wZoomClient(WDS.x, WDS.y, Math.max(-240, Math.min(240, d)));
     const room = H.scrollHeight - innerHeight;
     clearTimeout(WDS.rc);
     if (cur < innerHeight * 0.5 || cur > room - innerHeight * 0.5) {
@@ -514,13 +533,13 @@ function pubBox(t) {
 
 /* ---------- 클릭 처리 (다른 화면) ----------
  * 숫자는 확인 순서예요. 작은 번호부터 차례로 확인하고, 처리했으면 NEXT가 아닌 값을 돌려줘요. */
-onClick(32, function clickViews(e, b, d, t) {
+onClick(35, function clickViews(e, b, d, t) {
   if (d.act === 'invite') return invite();
   if (d.act === 'cover') return coverModal(t);
   return NEXT;
 });
 
-onClick(40, function clickViews2(e, b, d, t) {
+onClick(43, function clickViews2(e, b, d, t) {
   if (d.act === 'deltrip') {
     const others = t.members.filter(m => m.role !== 'owner').length,
       pics = allPics(t).length,
@@ -632,7 +651,7 @@ onClick(40, function clickViews2(e, b, d, t) {
   return NEXT;
 });
 
-onClick(69, function clickViews3(e, b, d, t) {
+onClick(72, function clickViews3(e, b, d, t) {
   if (d.act === 'login') {
     const A = window.TN_AUTH;
     if (!A) return;
@@ -663,7 +682,7 @@ onClick(69, function clickViews3(e, b, d, t) {
   return NEXT;
 });
 
-onClick(75, function clickViews4(e, b, d, t) {
+onClick(78, function clickViews4(e, b, d, t) {
   if (d.act === 'sync-upload') {
     window.TN_SYNC?.askAgain();
     return;
@@ -695,7 +714,7 @@ onClick(75, function clickViews4(e, b, d, t) {
   return NEXT;
 });
 
-onClick(96, function clickViews5(e, b, d, t) {
+onClick(99, function clickViews5(e, b, d, t) {
   if (d.wz) {
     const v = WV || WB();
     return wZoomAt(v[0] + v[2] / 2, v[1] + v[3] / 2, +d.wz > 0 ? 2 : 0.5);
@@ -729,7 +748,7 @@ onClick(96, function clickViews5(e, b, d, t) {
   return NEXT;
 });
 
-onClick(103, function clickViews6(e, b, d, t) {
+onClick(106, function clickViews6(e, b, d, t) {
   if (d.cvmode) {
     if (d.cvmode === 'auto') {
       delete t.coverPic;
@@ -754,7 +773,7 @@ onClick(103, function clickViews6(e, b, d, t) {
   return NEXT;
 });
 
-onClick(113, function clickViews7(e, b, d, t) {
+onClick(116, function clickViews7(e, b, d, t) {
   if (d.accept) {
     const m = t.members.find(x => x.id === d.accept);
     m.st = 'ok';
@@ -766,7 +785,7 @@ onClick(113, function clickViews7(e, b, d, t) {
   return NEXT;
 });
 
-onClick(115, function clickViews8(e, b, d, t) {
+onClick(118, function clickViews8(e, b, d, t) {
   if (d.rmstop) {
     const ri = +d.rmstop;
     t.stops.splice(ri, 1);
@@ -819,7 +838,7 @@ onClick(115, function clickViews8(e, b, d, t) {
   return NEXT;
 });
 
-onClick(121, function clickViews9(e, b, d, t) {
+onClick(124, function clickViews9(e, b, d, t) {
   if (d.unit) {
     D.set.unit = d.unit;
     S.ks = 1;

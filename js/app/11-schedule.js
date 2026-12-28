@@ -147,6 +147,17 @@ try {
   S.gapOn = localStorage.getItem('tripnote-gap') === '1';
 } catch (e) {}
 /* 일정 사이 이동 시간·길찾기 (일정표의 '이동 시간 보기'를 켰을 때만) */
+/* 빨간 표시는 확실히 빠듯할 때만: 걸어갈 거리(1.5km 안)는 표시하지 않고, 대중교통이 필요한데 사이 시간(+ 이동 일정 자체의 시간 + 5분)보다 오래 걸릴 때만.
+   이동 예상: 두 장소 좌표를 알면 직선거리로 어림해요. 1.5km까지는 걸어서(4.5km/h, 길 돌아가는 몫 25%), 그보다 멀면 대중교통(기다리는 10분 + 10km까지 약 25km/h, 더 멀면 전철로 약 45km/h) */
+function moveEst(t, a, b) {
+  const ga = geoOf(t, a),
+    gb = geoOf(t, b);
+  if (!ga || !gb) return null;
+  const d = km(ga.ll, gb.ll);
+  return d <= 1.5
+    ? { d, m: Math.max(1, Math.round(((d * 1.25) / 4.5) * 60)), w: '도보' }
+    : { d, m: Math.round(10 + (d > 10 ? (d * 1.15) / 45 : (d * 1.25) / 25) * 60), w: '대중교통' };
+}
 function gaps(t, es, city) {
   const L = es.slice().sort((a, b) => tm(a.s) - tm(b.s));
   let out = '';
@@ -157,18 +168,40 @@ function gaps(t, es, city) {
     if (g < 0 || g > 240) continue;
     const al = (a.loc2 || a.loc || '').trim(),
       bl = (b.loc || '').trim();
-    const diffLoc = al && bl && !isU(al) && !isU(bl) && al !== bl;
-    if (!diffLoc) continue;
-    const soft = b.cat === 'stay' && b.auto;
-    if (soft && g < 20) continue;
-    const topBar = (tm(a.e) / 30) * RH,
-      h = (g / 30) * RH;
-    if (g < 20)
-      out += `<a class="gapw" style="top:${topBar - 8}px" href="${esc(gdir(al, bl, city))}" target="_blank" rel="noopener" title="‘${esc(a.title)}’에서 ‘${esc(b.title)}’까지 이동 시간이 ${g ? g + '분뿐이에요' : '없어요'} · 눌러서 길찾기">!</a>`;
-    else
-      out += `<a class="gap ${g < 30 ? 'tight' : ''}" style="top:${topBar}px;height:${h}px" href="${esc(gdir(al, bl, city))}" target="_blank" rel="noopener" title="${esc(al)} → ${esc(bl)} 길찾기"><span>${ic('pin', 12)}길찾기 · ${g < 30 ? until(g) + '뿐' : '여유 ' + until(g)}</span></a>`;
+    if (!(al && bl && !isU(al) && !isU(bl) && al !== bl)) continue;
+    if (b.cat === 'stay' && b.auto && g < 20) continue;
+    const est = moveEst(t, a, b);
+    if (est && est.d < 0.25) continue; // 사실상 같은 곳(250m 안): 표시 안 함
+    const room =
+        g + (b.cat === 'move' ? tm(b.e) - tm(b.s) : 0) + (a.cat === 'move' ? tm(a.e) - tm(a.s) : 0),
+      tight = est && est.w !== '도보' ? room + 5 < est.m : false,
+      top0 = (tm(a.e) / 30) * RH,
+      hh = (g / 30) * RH,
+      href = esc(gdir(al, bl, city)),
+      need = est ? `${est.w} 약 ${until(est.m)}` : '';
+    const tip = `${esc(a.title)} → ${esc(b.title)} · 사이 ${until(g) || '0분'}${est ? ` · 직선 ${est.d < 1 ? Math.round(est.d * 1000) + 'm' : est.d.toFixed(1) + 'km'}, ${need}` : ''}${tight ? ` · 이동 시간이 ${g ? until(g) + '뿐' : '없어요'}` : ''} · 눌러서 길찾기`;
+    if (g < 20) {
+      if (tight)
+        out += `<a class="gapw" style="top:${top0 - 8}px" href="${href}" target="_blank" rel="noopener" title="${tip}">!</a>`;
+      continue;
+    }
+    out += `<a class="gap ${tight ? 'tight' : ''}" style="top:${top0}px;height:${hh}px" href="${href}" target="_blank" rel="noopener" title="${tip}"><span>${ic('pin', 12)}${est ? `${est.w} ${until(est.m)}` : '길찾기'}${tight ? ` · ${until(g)}뿐` : ''}</span></a>`;
   }
   return out;
+}
+/* 이동 시간 보기를 켜면, 보이는 날의 장소 위치를 찾아 둬요 (한 번 찾은 곳은 기억해서 다시 묻지 않아요) */
+function gapGeo(t, days) {
+  if (!S.gapOn || !t) return;
+  days.forEach(d => {
+    const p = geoFill(t, d);
+    if (p)
+      p.then(n => {
+        if (n && S.gapOn && S.sec === 'sched') {
+          S.ks = 1;
+          render();
+        }
+      });
+  });
 }
 function sched(t, days) {
   const vis = t.ev.filter(e => !S.hide.has(e.cat));
@@ -178,6 +211,7 @@ function sched(t, days) {
   if (!days.includes(S.vday))
     S.vday = days.includes(S.focus) ? S.focus : days.includes(NI.d) ? NI.d : days[0];
   const shown = sv === 'day' ? [S.vday] : days;
+  if (S.gapOn) setTimeout(() => gapGeo(t, shown), 0);
   const legend = cats(t)
     .map(c => {
       const n = t.ev.filter(e => e.cat === c.k).length;

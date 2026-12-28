@@ -44,7 +44,11 @@
         .signInWithOAuth({
           provider,
           // 로그인 후 지금 보던 주소로 돌아와요 (Supabase의 Redirect URLs에 등록돼 있어야 해요)
-          options: { redirectTo: location.origin + location.pathname }
+          options: {
+            redirectTo: location.origin + location.pathname,
+            // 로그아웃 뒤 다시 로그인할 때 이전 계정으로 바로 들어가지 않고 계정을 고르는 화면을 보여 줘요
+            queryParams: { prompt: 'select_account' }
+          }
         })
         .then(r => {
           if (r.error) throw r.error;

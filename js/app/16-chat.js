@@ -164,6 +164,43 @@ function chatEl() {
     },
     { passive: false }
   );
+  /* 일부 마우스 프로그램(부드러운 스크롤 등)은 휠 신호 없이 화면을 직접 스크롤시켜요. 그래서 마우스가 창 위에 있는 동안
+    뒤 화면이 움직이면 그만큼 되돌리고, 그 양을 채팅 목록에 넘겨요 */
+  const CHV = { on: false, pos: new Map() };
+  el.addEventListener('pointerenter', () => {
+    CHV.on = true;
+    CHV.pos.clear();
+    [
+      document.scrollingElement,
+      $('#view'),
+      ...document.querySelectorAll('#view .ttw,#view [class*=scroll]')
+    ].forEach(g => {
+      if (g) CHV.pos.set(g, g.scrollTop);
+    });
+  });
+  el.addEventListener('pointerleave', () => {
+    CHV.on = false;
+    CHV.pos.clear();
+  });
+  document.addEventListener(
+    'scroll',
+    e => {
+      if (!CHV.on || !el.classList.contains('on')) return;
+      const g = e.target === document ? document.scrollingElement : e.target;
+      if (!g || !g.nodeType || el.contains(g)) return;
+      const prev = CHV.pos.has(g) ? CHV.pos.get(g) : null;
+      if (prev === null) {
+        CHV.pos.set(g, g.scrollTop);
+        return;
+      }
+      const d = g.scrollTop - prev;
+      if (!d) return;
+      g.scrollTop = prev;
+      const s = el.querySelector('.chsl') || el.querySelector('.chl');
+      if (s) s.scrollTop += d;
+    },
+    true
+  );
   el.innerHTML = `<header class="chh"></header><div class="chl" id="chL" aria-live="polite"></div><div id="chS"></div><form class="chf" id="chF"><button type="button" class="ib" data-chsheet="ev" title="일정·경비 공유" aria-label="일정·경비 공유">${ic('plus', 18)}</button><textarea id="chIn" rows="1" placeholder="메시지 입력…" aria-label="메시지"></textarea><button class="chsend" aria-label="보내기">${ic('arr', 18)}</button></form>`;
   document.body.append(el);
   fab.addEventListener('click', () => chatToggle(true));

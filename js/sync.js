@@ -291,6 +291,8 @@
     const mm = (t.members || []).find(y => y.id === id);
     return (mm && mm.sid) || null;
   };
+  // 'id가 이 목록에 없는 것' 필터 값 (PostgREST: (a,b,c))
+  const notIn = ids => '(' + ids.map(x => '"' + String(x).replace(/["\\]/g, '\\$&') + '"').join(',') + ')';
   // 서버 글자에서 HTML로 해석될 수 있는 글자를 빼고 길이를 맞춰요
   const clean = (v, n) =>
     String(v || '')
@@ -692,8 +694,15 @@
       }
       const prev = kx[x.id];
       if (!prev || prev[1] === expHash(loc)) {
+        // 나눌 사람이 0명인 경비는 정상 상태가 아니에요 (앱에서는 0명으로 저장할 수 없어요).
+        // 저장이 중간에 끊겨 서버 목록만 빈 것이니, 이 기기의 목록을 지키고 다시 올려요.
+        const lost = !(x.expense_splits || []).length && (loc.split || []).length;
+        const mySplit = lost ? loc.split.slice() : null;
         applyExpense(t, loc, x);
-        kx[x.id] = [r.id, expHash(loc)];
+        if (lost) {
+          loc.split = mySplit;
+          kx[x.id] = [r.id, ''];
+        } else kx[x.id] = [r.id, expHash(loc)];
       }
     }
     t.exp = t.exp.filter(x => {
@@ -794,21 +803,30 @@
           .upsert(rows.slice(i, i + 200));
         if (r.error) throw r.error;
       }
-      // N빵 대상은 바뀐 경비만 통째로 다시 적어요
-      const ids = changed.map(x => x.sid);
-      const del = await sb().from('expense_splits').delete().in('expense_id', ids);
-      if (del.error) throw del.error;
-      const sp = [];
-      changed.forEach(x =>
+      // N빵 대상: 새로 들어온 사람을 먼저 넣고(이미 있으면 그대로), 빠진 사람만 지워요.
+      // 예전처럼 '전부 지우고 다시 넣기'를 하면 그 사이에 끊기거나 다른 기기가 읽을 때 목록이 비어 버려요.
+      const sp = [],
+        keep = {};
+      changed.forEach(x => {
+        keep[x.sid] = [];
         (x.split || []).forEach(id => {
           const ms = memSid(t, id);
-          if (ms) sp.push({ expense_id: x.sid, member_id: ms });
-        })
-      );
+          if (ms) {
+            sp.push({ expense_id: x.sid, member_id: ms });
+            keep[x.sid].push(ms);
+          }
+        });
+      });
       for (let i = 0; i < sp.length; i += 500) {
         const r = await sb()
           .from('expense_splits')
-          .insert(sp.slice(i, i + 500));
+          .upsert(sp.slice(i, i + 500), { onConflict: 'expense_id,member_id', ignoreDuplicates: true });
+        if (r.error) throw r.error;
+      }
+      for (const x of changed) {
+        let q = sb().from('expense_splits').delete().eq('expense_id', x.sid);
+        if (keep[x.sid].length) q = q.not('member_id', 'in', notIn(keep[x.sid]));
+        const r = await q;
         if (r.error) throw r.error;
       }
       changed.forEach(x => (kx[x.sid] = [t.sid, expHash(x)]));
@@ -861,37 +879,47 @@
     saveMeta(m);
   }
 
+  // 여행의 목록 하나를 통째로 바꾸기: 새 줄을 먼저 넣고, 새로 넣은 줄이 아닌 것만 지워요.
+  // 그 사이에 읽으면 잠깐 겹쳐 보일 수는 있어도, 비어 보이지는 않아요.
+  async function replaceRows(table, sid, rows) {
+    let ids = [];
+    for (let i = 0; i < rows.length; i += 500) {
+      const ins = await sb()
+        .from(table)
+        .insert(rows.slice(i, i + 500))
+        .select('id');
+      if (ins.error) throw ins.error;
+      ids = ids.concat((ins.data || []).map(x => x.id));
+    }
+    let q = sb().from(table).delete().eq('trip_id', sid);
+    if (ids.length) q = q.not('id', 'in', notIn(ids));
+    const del = await q;
+    if (del.error) throw del.error;
+  }
+
   async function pushExtras(t, m) {
     const kp = m[uid + ':pk'],
       kpi = m[uid + ':pic'],
       kj = m[uid + ':jr'];
     await uploadPics(t, m);
-    // 준비물: 바뀌었으면 통째로
+    // 준비물: 바뀌었으면 새 목록을 먼저 넣고, 그다음 예전 줄을 지워요 (중간에 목록이 비지 않게)
     if (kp[t.sid] !== packHash(t)) {
-      const del = await sb().from('packing_items').delete().eq('trip_id', t.sid);
-      if (del.error) throw del.error;
-      const rows = packRows(t, t.sid);
-      if (rows.length) {
-        const ins = await sb().from('packing_items').insert(rows);
-        if (ins.error) throw ins.error;
-      }
+      await replaceRows('packing_items', t.sid, packRows(t, t.sid));
       kp[t.sid] = packHash(t);
       saveMeta(m);
     }
-    // 사진 목록: 바뀌었으면 통째로
+    // 사진 목록: 준비물과 같은 방식
     if (kpi[t.sid] !== picHash(t)) {
-      const del = await sb().from('trip_photos').delete().eq('trip_id', t.sid);
-      if (del.error) throw del.error;
-      const rows = picList(t).map((n, i) => ({
-        trip_id: t.sid,
-        path: n,
-        position: i,
-        uploaded_by: uid
-      }));
-      if (rows.length) {
-        const ins = await sb().from('trip_photos').insert(rows);
-        if (ins.error) throw ins.error;
-      }
+      await replaceRows(
+        'trip_photos',
+        t.sid,
+        picList(t).map((n, i) => ({
+          trip_id: t.sid,
+          path: n,
+          position: i,
+          uploaded_by: uid
+        }))
+      );
       kpi[t.sid] = picHash(t);
       saveMeta(m);
     }
@@ -972,16 +1000,18 @@
       gone.forEach(id => delete ke[id]);
       saveMeta(m);
     }
-    // 일정 분류: 바뀌었으면 통째로 바꿔요 (몇 개 안 돼요)
+    // 일정 분류: 분류 이름(key)별로 덮어쓰고, 없어진 분류만 지워요
     const ch = catHash(t);
     if (kc[t.sid] !== ch) {
-      const del = await sb().from('event_categories').delete().eq('trip_id', t.sid);
-      if (del.error) throw del.error;
       const rows = catRows(t, t.sid);
       if (rows.length) {
-        const ins = await sb().from('event_categories').insert(rows);
-        if (ins.error) throw ins.error;
+        const up = await sb().from('event_categories').upsert(rows, { onConflict: 'trip_id,key' });
+        if (up.error) throw up.error;
       }
+      let q = sb().from('event_categories').delete().eq('trip_id', t.sid);
+      if (rows.length) q = q.not('key', 'in', notIn(rows.map(r => r.key)));
+      const del = await q;
+      if (del.error) throw del.error;
       kc[t.sid] = ch;
       saveMeta(m);
     }
@@ -1706,12 +1736,13 @@
       n = JSON.parse(localStorage.getItem('tripnote-v4'));
     } catch (e) {}
     if (!n || !Array.isArray(n.trips)) return;
+    // noSave: 받은 내용을 다시 저장하지 않아요 (다른 탭에 같은 내용이 되돌아가는 메아리를 막아요)
     const changed = app().commit(
       D => {
         Object.keys(D).forEach(k => delete D[k]);
         Object.assign(D, n);
       },
-      { ifChanged: true }
+      { ifChanged: true, noSave: true }
     );
     if (changed && leader && uid) schedule();
   }

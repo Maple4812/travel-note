@@ -112,6 +112,11 @@ window.TN_APP = {
     fn(D, S);
     if (b !== null && JSON.stringify(D.trips) === b) return false;
     if (S.view === 'trip' && !D.trips.some(t => t.id === S.id)) Object.assign(S, home());
+    if (o && o.noSave) {
+      S.ks = 1;
+      render();
+      return true;
+    }
     save();
     S.ks = 1;
     render();

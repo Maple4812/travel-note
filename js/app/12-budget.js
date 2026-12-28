@@ -81,8 +81,26 @@ function budget(t) {
   }
   h += `<div class="${solo ? '' : 'sec'}" style="${solo ? '' : 'margin-top:20px'}"><h3 style="font-size:17px">분류별</h3><div class="ecat">${byCat.map(x => `<div style="--c:${x.c}"><span>${x.n}</span><div class="bar"><i style="width:${(x.k / mx) * 100}%"></i></div><span class="num nw">${fm(x.k)}</span></div>`).join('') || '<p class="empty">아직 내역이 없어요.</p>'}</div></div>`;
   h += `<form class="efrm" id="expF"><h3 style="font-size:17px;margin-bottom:8px">내역 추가</h3><div class="g"><input id="eX" placeholder="항목 (예: 라멘 저녁)" required aria-label="항목"><input id="eA" inputmode="decimal" placeholder="금액" required aria-label="금액"><select id="eCu" aria-label="통화">${cs.map(c => `<option ${c === S.bc ? 'selected' : ''}>${c}</option>`).join('')}</select></div>
- <div class="g2"><label>분류<select id="eK">${ECATS.map(c => `<option>${c[0]}</option>`).join('')}</select></label><label>결제 수단<select id="ePm"><option ${S.pm !== '현금' ? 'selected' : ''}>카드</option><option ${S.pm === '현금' ? 'selected' : ''}>현금</option></select></label><div class="lb"><span>날짜</span><input type="hidden" id="eDt" value="${S.expD}">${dbtn('exp', S.expD ? mdw(S.expD) : '여행 전 (사전 결제)')}</div>${solo ? '' : `<label>낸 사람<select id="eP">${ok.map(m => `<option value="${m.id}">${esc(mName(t, m.id))}</option>`).join('')}</select></label>`}</div>
- ${solo ? '' : `<div style="margin-top:10px"><span style="font-size:13.5px;color:var(--mut);font-weight:600">나눌 사람 (N빵)</span><div class="pick">${ok.map(m => `<label><input type="checkbox" name="sp" value="${m.id}" checked>${avatar(t, m)}${esc(mName(t, m.id))}</label>`).join('')}</div></div>`}
+ <div class="g2"><label>분류<select id="eK">${ECATS.map(c => `<option>${c[0]}</option>`).join('')}</select></label><label>결제 수단<select id="ePm"><option ${S.pm !== '현금' ? 'selected' : ''}>카드</option><option ${S.pm === '현금' ? 'selected' : ''}>현금</option></select></label><div class="lb"><span>날짜</span><input type="hidden" id="eDt" value="${S.expD}">${dbtn('exp', S.expD ? mdw(S.expD) : '여행 전 (사전 결제)')}</div>${solo ? '' : `<label>결제한 사람<select id="eP" onchange="expMode()">${ok.map(m => `<option value="${m.id}">${esc(mName(t, m.id))}</option>`).join('')}</select></label>`}</div>
+ ${
+   solo
+     ? ''
+     : (() => {
+         const md = S.emode === 'mine' ? 'mine' : 'split',
+           p0 = ok[0] && ok[0].id;
+         return `<div class="seg ecm" role="radiogroup" aria-label="개인 비용인지 N빵인지" style="margin-top:12px">${[
+           ['mine', '개인'],
+           ['split', 'N빵']
+         ]
+           .map(
+             ([v, l]) =>
+               `<label><input type="radio" name="emode" value="${v}" onchange="expMode()" ${v === md ? 'checked' : ''}><span>${l}</span></label>`
+           )
+           .join('')}</div>
+ <p class="note" id="eMdN" style="margin:6px 0 0">${md === 'mine' ? '결제한 사람 혼자 쓴 돈이에요. 정산하지 않아요.' : '결제한 사람이 아래 사람들에게서 나눠 받아요.'}</p>
+ <div id="eSpW" style="margin-top:10px" ${md === 'mine' ? 'hidden' : ''}><span style="font-size:13.5px;color:var(--mut);font-weight:600">정산받을 사람</span><div class="pick">${ok.map(m => `<label data-spm="${esc(m.id)}" ${m.id === p0 ? 'hidden data-auto="1"' : ''}><input type="checkbox" name="sp" value="${esc(m.id)}" ${m.id === p0 ? '' : 'checked'} onchange="expMode()">${avatar(t, m)}${esc(mName(t, m.id))}</label>`).join('')}</div><p class="note" id="eSpN" style="margin:6px 0 0">결제한 사람까지 ${ok.length}명이 똑같이 나눠요</p></div>`;
+       })()
+ }
  <button class="btn ac" style="margin-top:12px;width:100%">추가</button></form></div><div><h3 style="font-size:19px">내역</h3><div style="display:grid;gap:8px;margin-top:10px">`;
   h +=
     t.exp

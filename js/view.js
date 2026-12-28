@@ -71,7 +71,7 @@
   function render(T, U) {
     const pics = [...(T.photos || []), ...(T.journal || []).map(j => j.pic)].filter(Boolean);
     const cover = (T.cover && U[T.cover]) || pics.map(p => U[p]).find(Boolean) || '';
-    const cats = {};
+    const cats = Object.create(null);
     Object.keys(CATS).forEach(k => (cats[k] = CATS[k]));
     (T.cats || []).forEach(c => (cats[c.k] = [c.n, c.c]));
     const n = nights(T.start, T.end),
@@ -94,7 +94,7 @@
           `<div class="day"><h3>${mdw(d)}<small>${esc(cityOn(T, d))}</small></h3><ul>${days[d]
             .map(e => {
               const c = cats[e.cat] || cats.etc;
-              return `<li><span class="tm num">${e.s}–${shw(e.e)}</span><i class="dot" style="background:${esc(c[1])}" title="${esc(c[0])}"></i><div><b>${esc(e.x)}</b>${e.loc ? `<small>${esc(e.loc)}</small>` : ''}</div></li>`;
+              return `<li><span class="tm num">${e.s}–${shw(e.e)}</span><i class="dot" style="background:${/^#[0-9a-fA-F]{3,8}$/.test(c[1] || '') ? c[1] : '#999'}" title="${esc(c[0])}"></i><div><b>${esc(e.x)}</b>${e.loc ? `<small>${esc(e.loc)}</small>` : ''}</div></li>`;
             })
             .join('')}</ul></div>`
       )

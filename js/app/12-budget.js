@@ -93,7 +93,7 @@ function budget(t) {
           n = e.split.length || 1,
           each = e.a / n;
         const debt = e.mode === 'each' ? [] : e.split.filter(id => id !== e.payer);
-        return `<div class="exi ${e.done ? 'done' : ''}"><div class="exh"><span class="chip">${e.cat}</span><span class="chip ${e.pm === '현금' ? 'a' : 't'}">${e.pm || '카드'}</span><b>${esc(e.x)}</b><span class="amt">${money(e.a, e.cur)}${e.cur !== S.bc ? `<small>≈ ${fm(k)}</small>` : ''}</span></div>
+        return `<div class="exi ${e.done ? 'done' : ''}"><div class="exh"><span class="chip">${esc(e.cat)}</span><span class="chip ${e.pm === '현금' ? 'a' : 't'}">${e.pm === '현금' ? '현금' : '카드'}</span><b>${esc(e.x)}</b><span class="amt">${money(e.a, e.cur)}${e.cur !== S.bc ? `<small>≈ ${fm(k)}</small>` : ''}</span></div>
   ${solo ? `<div class="exs">${dlab(t, e.d)}</div>` : `<div class="exs">${e.mode === 'each' ? `<em>각자 냄</em> · ${e.split.map(id => esc(mName(t, id))).join(', ')} · 1인 ${money(each, e.cur)}` : n === 1 && e.split[0] === e.payer ? `<em>${esc(mName(t, e.payer))}</em>만의 비용` : `<em>${esc(mName(t, e.payer))}</em> 결제 · ${n}명이 나눔 · 1인 ${money(each, e.cur)}`} · ${dlab(t, e.d)}</div>${debt.length ? `<div class="exs">${debt.map(id => `${esc(mName(t, id))} → ${esc(mName(t, e.payer))} <em class="nw">${money(each, e.cur)}${e.cur !== S.bc ? ' (≈ ' + fm(toK(each, e.cur)) + ')' : ''}</em>`).join('<br>')}</div>` : ''}`}
   <div class="exa">${solo || !debt.length ? '' : `<button class="btn sm" data-xdone="${e.id}">${e.done ? '정산 완료됨 · 되돌리기' : '이 항목 정산 완료'}</button>`}<button class="del" data-dx="${e.id}" aria-label="삭제">${ic('x', 16)}</button></div></div>`;
       })
@@ -114,7 +114,7 @@ onClick(47, function clickBudget(e, b, d, t) {
   return NEXT;
 });
 
-onClick(101, function clickBudget2(e, b, d, t) {
+onClick(103, function clickBudget2(e, b, d, t) {
   if (d.xdone) {
     const x = t.exp.find(q => q.id === d.xdone);
     x.done = !x.done;
@@ -125,7 +125,7 @@ onClick(101, function clickBudget2(e, b, d, t) {
   return NEXT;
 });
 
-onClick(103, function clickBudget3(e, b, d, t) {
+onClick(105, function clickBudget3(e, b, d, t) {
   if (d.dx) {
     if (!d.ok) {
       const x = t.exp.find(y => y.id === d.dx);

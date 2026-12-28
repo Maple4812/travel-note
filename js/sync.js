@@ -180,7 +180,7 @@
       s: hm(r.start_time),
       e: hm(r.end_time),
       title: r.title,
-      cat: r.category,
+      cat: /^[\w-]{1,40}$/.test(r.category || '') ? r.category : 'etc',
       loc: r.location || '',
       memo: r.memo || ''
     });
@@ -266,7 +266,8 @@
         .toUpperCase(),
       category: x.cat || '기타',
       paid_on: x.d || null, // 비어 있으면 사전 결제
-      method: x.pm === 'card' || x.pm === 'cash' ? x.pm : null,
+      // 앱은 '카드'/'현금'으로, 서버는 card/cash로 적어요
+      method: x.pm === '현금' || x.pm === 'cash' ? 'cash' : x.pm === '카드' || x.pm === 'card' ? 'card' : null,
       settled: !!x.done,
       source: x.src || null,
       split_mode: x.mode === 'each' ? 'each' : null // 'each' = 각자 냄 (정산 없음)
@@ -278,6 +279,12 @@
     const mm = (t.members || []).find(y => y.id === id);
     return (mm && mm.sid) || null;
   };
+  // 서버 글자에서 HTML로 해석될 수 있는 글자를 빼고 길이를 맞춰요
+  const clean = (v, n) =>
+    String(v || '')
+      .replace(/[<>"'&]/g, '')
+      .trim()
+      .slice(0, n);
   const memLocal = (t, sid) => {
     const mm = (t.members || []).find(y => y.sid === sid);
     return mm ? mm.id : null;
@@ -287,13 +294,14 @@
       sid: r.id,
       x: r.title,
       a: +r.amount,
-      cur: r.currency,
-      cat: r.category,
+      cur: /^[A-Z]{3}$/.test(r.currency || '') ? r.currency : 'KRW',
+      cat: clean(r.category, 30) || '기타',
       d: r.paid_on || '',
       payer: memLocal(t, r.payer_id) || 'me',
       split: (r.expense_splits || []).map(sp => memLocal(t, sp.member_id)).filter(Boolean)
     });
-    if (r.method) x.pm = r.method;
+    if (r.method === 'cash') x.pm = '현금';
+    else if (r.method === 'card') x.pm = '카드';
     else delete x.pm;
     if (r.settled) x.done = true;
     else delete x.done;
@@ -592,7 +600,10 @@
       return true;
     });
     // 일정 분류
-    const sc = (r.event_categories || []).map(c => ({ k: c.key, n: c.name, c: c.color }));
+    // 다른 사람이 서버에 직접 쓴 값이 화면 코드(HTML)로 섞이지 않게, 분류 열쇠·색은 정해진 모양만 받아요
+    const sc = (r.event_categories || [])
+      .filter(c => /^[\w-]{1,40}$/.test(c.key || ''))
+      .map(c => ({ k: c.key, n: String(c.name || '').slice(0, 30), c: /^#[0-9a-fA-F]{3,8}$/.test(c.color || '') ? c.color : '#16808f' }));
     if (kc[r.id] === undefined || kc[r.id] === catHash(t)) {
       t.cats = sc;
       kc[r.id] = catHash(t);
@@ -1310,7 +1321,7 @@
       u: r.author_id || '',
       text: r.body || '',
       at: Date.parse(r.created_at) || Date.now(),
-      card: r.card || undefined
+      card: r.card && typeof r.card === 'object' ? { ...r.card, t: r.card.t === 'ev' ? 'ev' : 'exp' } : undefined
     });
   function mergeMsgs(t, r, m) {
     const km = m[uid + ':msg'];
@@ -1434,7 +1445,10 @@
       const r = await sb().from('profiles').select('id, name, avatar_url').in('id', ids);
       if (r.error) return null;
       return Object.fromEntries(
-        (r.data || []).map(p => [p.id, { n: p.name || '', av: p.avatar_url || '' }])
+        (r.data || []).map(p => [
+          p.id,
+          { n: p.name || '', av: /^https:\/\//.test(p.avatar_url || '') ? p.avatar_url : '' }
+        ])
       );
     } catch (e) {
       return null;
@@ -1545,6 +1559,38 @@
       return t && t.ptok
         ? `${location.origin}${location.pathname.replace(/[^/]*$/, '')}view.html?p=${encodeURIComponent(t.ptok)}`
         : '';
+    },
+    // 계정 삭제: 내가 만든 여행의 사진 파일을 먼저 지우고, 서버 함수가 계정·내 여행·초대 기록을 지워요.
+    // 남의 여행에 남은 내 멤버 기록은 이메일·계정 연결을 지우고 이름만 남겨요(그 여행의 경비 기록 때문이에요).
+    async deleteAccount() {
+      if (!uid) throw new Error('로그인이 필요해요');
+      await this.stop();
+      const me = uid;
+      const own = await sb().from('trips').select('id').eq('owner_id', me);
+      if (own.error) throw new Error('여행 목록을 불러오지 못했어요');
+      for (const r of own.data || []) {
+        try {
+          const ls = await sb().storage.from(BUCKET).list(r.id, { limit: 1000 });
+          if (!ls.error && ls.data && ls.data.length)
+            await sb()
+              .storage.from(BUCKET)
+              .remove(ls.data.map(f => `${r.id}/${f.name}`));
+        } catch (e) {}
+      }
+      const del = await sb().rpc('delete_my_account');
+      if (del.error) {
+        stopped = false;
+        schedule(0);
+        throw new Error(del.error.message || '계정을 삭제하지 못했어요');
+      }
+      try {
+        Object.keys(localStorage)
+          .filter(k => k.startsWith('tripnote') || k.startsWith('sb-'))
+          .forEach(k => localStorage.removeItem(k));
+      } catch (e) {}
+      try {
+        await sb().auth.signOut({ scope: 'local' });
+      } catch (e) {}
     },
     // 공개 링크 켜기/끄기 (여행을 만든 사람만). 성공하면 새 토큰(끄면 '')을 돌려줘요
     async setPublic(t, on) {

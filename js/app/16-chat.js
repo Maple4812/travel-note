@@ -92,7 +92,7 @@ function chatCard(t, c) {
     it = ev
       ? t.ev.find(e => (c.sid && e.sid === c.sid) || e.id === c.id)
       : t.exp.find(e => (c.sid && e.sid === c.sid) || e.id === c.id);
-  return `<button type="button" class="ccard" data-chgo="${c.t}:${esc(c.sid || '')}:${esc(c.id || '')}:${esc(c.d || '')}">${ic(ev ? 'clk' : 'won', 18)}<span><small>${ev ? '일정' : '경비'}${it ? '' : ' · 지금은 없어요'}</small><b>${esc(c.title || '')}</b>${c.sub ? `<i>${esc(c.sub)}</i>` : ''}</span>${ic('arr', 14)}</button>`;
+  return `<button type="button" class="ccard" data-chgo="${c.t === 'ev' ? 'ev' : 'exp'}:${esc(c.sid || '')}:${esc(c.id || '')}:${esc(c.d || '')}">${ic(ev ? 'clk' : 'won', 18)}<span><small>${ev ? '일정' : '경비'}${it ? '' : ' · 지금은 없어요'}</small><b>${esc(c.title || '')}</b>${c.sub ? `<i>${esc(c.sub)}</i>` : ''}</span>${ic('arr', 14)}</button>`;
 }
 function chatList(t) {
   const L = (t.msgs || []).slice().sort((a, b) => (a.at || 0) - (b.at || 0)),

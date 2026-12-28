@@ -57,12 +57,13 @@
     // 내 프로필 이름 (다른 사람에게 보이는 이름). 설정에서 고치면 여기에 저장돼요
     myName() {
       if (!A.user) return Promise.resolve('');
-      return sb
-        .from('profiles')
-        .select('name')
-        .eq('id', A.user.id)
-        .maybeSingle()
-        .then(r => (r.error || !r.data ? '' : r.data.name || ''));
+      try {
+        return Promise.resolve(sb.from('profiles').select('name').eq('id', A.user.id).limit(1))
+          .then(r => (r.error || !r.data || !r.data[0] ? '' : r.data[0].name || ''))
+          .catch(() => '');
+      } catch (e) {
+        return Promise.resolve('');
+      }
     },
     setName(name) {
       if (!A.user) return Promise.resolve();

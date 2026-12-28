@@ -97,13 +97,26 @@ function gMatch(v, cs) {
 /* 위치 찾기: 앱에 있는 장소 이름 → 일정에 붙은 지도 링크의 좌표 → OpenStreetMap에서 찾아 이 브라우저에 기억해 둔 좌표 순서로 봐요 */
 const GEOK = 'tripnote-geo-v1';
 let GEO = null;
+/* Google에서 받은 좌표(s:'g')는 Google 약관에 따라 30일이 지나면 지워요 */
 const geoDB = () =>
   (GEO ??= (() => {
+    let o = {};
     try {
-      return JSON.parse(localStorage.getItem(GEOK)) || {};
-    } catch (e) {
-      return {};
+      o = JSON.parse(localStorage.getItem(GEOK)) || {};
+    } catch (e) {}
+    let n = 0;
+    for (const k in o) {
+      const r = o[k];
+      if (r && (r.s === 'g' || k.startsWith('pid:')) && !(Date.now() - (r.at || 0) < 30 * 864e5)) {
+        delete o[k];
+        n++;
+      }
     }
+    if (n)
+      try {
+        localStorage.setItem(GEOK, JSON.stringify(o));
+      } catch (e) {}
+    return o;
   })());
 const geoSave = () => {
   try {
@@ -903,7 +916,7 @@ function spAdd(t, key) {
 
 /* ---------- 클릭 처리 (추천 장소·식당·동선) ----------
  * 숫자는 확인 순서예요. 작은 번호부터 차례로 확인하고, 처리했으면 NEXT가 아닌 값을 돌려줘요. */
-onClick(69, function clickSpots(e, b, d, t) {
+onClick(71, function clickSpots(e, b, d, t) {
   if (d.act === 'rtapply') {
     const R = routeInfo(t, S.rtd),
       sg = R.sug;
@@ -968,7 +981,7 @@ onClick(69, function clickSpots(e, b, d, t) {
   return NEXT;
 });
 
-onClick(78, function clickSpots2(e, b, d, t) {
+onClick(80, function clickSpots2(e, b, d, t) {
   if (d.act === 'foodev') {
     const day =
       S.focus && S.focus >= t.start && S.focus <= t.end ? S.focus : span(t.start, t.end)[0];

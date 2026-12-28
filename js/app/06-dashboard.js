@@ -473,12 +473,12 @@ onClick(45, function clickDashboard3(e, b, d, t) {
   return NEXT;
 });
 
-onClick(64, function clickDashboard4(e, b, d, t) {
+onClick(66, function clickDashboard4(e, b, d, t) {
   if (d.route) return routeModal(t, d.route);
   return NEXT;
 });
 
-onClick(68, function clickDashboard5(e, b, d, t) {
+onClick(70, function clickDashboard5(e, b, d, t) {
   if (d.lay) {
     if (d.lay === 'on') {
       S.lay = true;

@@ -739,7 +739,7 @@ function endRz(apply) {
 
 /* ---------- 클릭 처리 (일정표) ----------
  * 숫자는 확인 순서예요. 작은 번호부터 차례로 확인하고, 처리했으면 NEXT가 아닌 값을 돌려줘요. */
-onClick(32, function clickSchedule(e, b, d, t) {
+onClick(33, function clickSchedule(e, b, d, t) {
   if (d.act === 'newev') {
     const day = S.focus || span(t.start, t.end)[0];
     const m = freeAt(t, day, 60);
@@ -782,7 +782,7 @@ onClick(32, function clickSchedule(e, b, d, t) {
   return NEXT;
 });
 
-onClick(51, function clickSchedule2(e, b, d, t) {
+onClick(52, function clickSchedule2(e, b, d, t) {
   if (d.act === 'ovback') {
     const q = S.pend;
     if (!q) return closeM();
@@ -799,7 +799,7 @@ onClick(51, function clickSchedule2(e, b, d, t) {
   return NEXT;
 });
 
-onClick(74, function clickSchedule3(e, b, d, t) {
+onClick(75, function clickSchedule3(e, b, d, t) {
   if (d.hide) {
     S.hide.has(d.hide) ? S.hide.delete(d.hide) : S.hide.add(d.hide);
     return render();
@@ -820,7 +820,7 @@ onClick(74, function clickSchedule3(e, b, d, t) {
   return NEXT;
 });
 
-onClick(87, function clickSchedule4(e, b, d, t) {
+onClick(88, function clickSchedule4(e, b, d, t) {
   if (d.evdur) {
     const ev = t.ev.find(x => x.id === S.ef?.id);
     if (!ev) return;

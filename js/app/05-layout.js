@@ -45,7 +45,7 @@ function topBar() {
     c = `${t.status === 'done' ? '여행 돌아보기' : '계획 중'} / <b>${esc(t.title)}</b>${sl ? ' / ' + sl[1] : ''}`;
     a =
       t.status === 'done'
-        ? `<button class="btn sm" data-act="shareM">${ic('share', 16)}내 여행 공유</button>`
+        ? `<button class="btn sm ac" data-act="invite">${ic('user', 16)}공유</button>`
         : `<button class="btn sm ac" data-act="invite">${ic('user', 16)}공유</button>`;
   } else
     c = `<b>${S.view === 'new' && S.nf.past ? '지난 여행 기록하기' : { new: '새 여행 계획하기', past: '여행 돌아보기', settings: '설정' }[S.view]}</b>`;
@@ -172,15 +172,18 @@ const TGRP = [
 ];
 function tabBar(t, k) {
   const have = new Map(secList(t).map(s => [s[0], s]));
-  return TGRP.map(g =>
-    g
-      .filter(x => have.has(x))
-      .map(x => {
-        const s = have.get(x);
-        return `<button class="${x === k ? 'on' : ''}" data-sec="${x}" title="${s[1]}">${ic(s[2], 15)}${TSH[x] || s[1]}</button>`;
-      })
-      .join('')
+  return (
+    t.status === 'done' ? [['review'], ...TGRP.map(g => g.filter(x => x !== 'review'))] : TGRP
   )
+    .map(g =>
+      g
+        .filter(x => have.has(x))
+        .map(x => {
+          const s = have.get(x);
+          return `<button class="${x === k ? 'on' : ''}" data-sec="${x}" title="${s[1]}">${ic(s[2], 15)}${TSH[x] || s[1]}</button>`;
+        })
+        .join('')
+    )
     .filter(Boolean)
     .join('<i class="tsep"></i>');
 }
@@ -307,7 +310,7 @@ onClick(11, function clickLayout(e, b, d, t) {
   return NEXT;
 });
 
-onClick(26, function clickLayout2(e, b, d, t) {
+onClick(31, function clickLayout2(e, b, d, t) {
   if (d.act === 'side') {
     S.mob ? $('#app').classList.toggle('mopen') : $('#app').classList.toggle('closed');
     setTimeout(drawRoute, 340);
@@ -316,7 +319,7 @@ onClick(26, function clickLayout2(e, b, d, t) {
   return NEXT;
 });
 
-onClick(47, function clickLayout3(e, b, d, t) {
+onClick(52, function clickLayout3(e, b, d, t) {
   if (d.tabsc) {
     const tb = $('#tabs');
     tb?.scrollBy({ left: +d.tabsc * Math.max(160, tb.clientWidth * 0.6), behavior: 'smooth' });
@@ -325,7 +328,7 @@ onClick(47, function clickLayout3(e, b, d, t) {
   return NEXT;
 });
 
-onClick(50, function clickLayout4(e, b, d, t) {
+onClick(55, function clickLayout4(e, b, d, t) {
   if (d.sec !== undefined) {
     if (S.tabDrag && b.closest('#tabs')) return;
     const sw = S.view === 'trip' && !!S.sec && !!d.sec;

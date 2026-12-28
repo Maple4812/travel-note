@@ -564,6 +564,102 @@ h3 {
     opacity: 1;
   }
 }
+.tsm {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  width: 100%;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--mut);
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: left;
+}
+.tsm:hover {
+  background: var(--hov);
+  color: var(--ink);
+}
+.rvdays {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding: 2px 0 8px;
+  scrollbar-width: thin;
+}
+.rvdays button {
+  flex: none;
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--ink);
+  border-radius: 999px;
+  padding: 5px 12px;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.rvdays button small {
+  color: var(--mut);
+  font-weight: 600;
+  margin-left: 2px;
+}
+.rvdays button.none {
+  color: var(--mut);
+}
+.rvdays button.on {
+  background: var(--ac);
+  border-color: var(--ac);
+  color: #fff;
+}
+.rvdays button.on small {
+  color: #fff;
+  opacity: 0.85;
+}
+.rvact {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  align-self: start;
+}
+.rvi .rvact {
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.rvi:hover .rvact,
+.rvi .rvact:focus-within {
+  opacity: 1;
+}
+.rvi .rvact .del {
+  opacity: 1;
+}
+.jform.edit {
+  border-color: var(--ac);
+  box-shadow: 0 0 0 3px var(--acs);
+}
+.jfh {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.jfh b {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ac);
+}
+.jprev .btn {
+  margin-top: 6px;
+}
+@media (max-width: 560px) {
+  .rvi .rvact {
+    opacity: 1;
+  }
+}
 
 .app {
   display: flex;

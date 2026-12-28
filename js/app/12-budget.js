@@ -106,7 +106,7 @@ function budget(t) {
 
 /* ---------- 클릭 처리 (경비) ----------
  * 숫자는 확인 순서예요. 작은 번호부터 차례로 확인하고, 처리했으면 NEXT가 아닌 값을 돌려줘요. */
-onClick(53, function clickBudget(e, b, d, t) {
+onClick(58, function clickBudget(e, b, d, t) {
   if (d.bc) {
     S.bc = d.bc;
     return render();
@@ -114,7 +114,7 @@ onClick(53, function clickBudget(e, b, d, t) {
   return NEXT;
 });
 
-onClick(109, function clickBudget2(e, b, d, t) {
+onClick(114, function clickBudget2(e, b, d, t) {
   if (d.xdone) {
     const x = t.exp.find(q => q.id === d.xdone);
     x.done = !x.done;
@@ -125,7 +125,7 @@ onClick(109, function clickBudget2(e, b, d, t) {
   return NEXT;
 });
 
-onClick(111, function clickBudget3(e, b, d, t) {
+onClick(116, function clickBudget3(e, b, d, t) {
   if (d.dx) {
     if (!d.ok) {
       const x = t.exp.find(y => y.id === d.dx);

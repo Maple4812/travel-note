@@ -74,7 +74,7 @@ const WKO = {
 };
 const wName = k => CO[k]?.n || WKO[k] || WORLD?.paths[k]?.name || k;
 let WV = null;
-const WB = () => [0, WORLD.height * 0.06, WORLD.width, WORLD.height * 0.82];
+const WB = () => [0, 0, WORLD.width, WORLD.height];
 function wSet(v) {
   WV = v;
   const sv = $('#wsvg');
@@ -101,6 +101,10 @@ function wClamp(v) {
     y = v[1] + (v[3] - h) / 2;
   x = Math.max(b[0] - w * 0.2, Math.min(b[0] + b[2] - w * 0.8, x));
   y = Math.max(b[1] - h * 0.2, Math.min(b[1] + b[3] - h * 0.8, y));
+  if (w >= b[2] - 0.5) {
+    x = b[0];
+    y = b[1];
+  }
   return [x, y, w, h];
 }
 function wZoomAt(cx, cy, f) {
@@ -148,8 +152,13 @@ function wZoomClient(x, y, dy) {
 document.addEventListener(
   'wheel',
   e => {
-    if (!e.target.closest?.('#wsvg') || !WORLD) return;
+    if (!e.target.closest?.('.wbox') || !WORLD) return;
     e.preventDefault();
+    if (
+      e.target.closest('.wpan') &&
+      e.target.closest('.wpan').scrollHeight > e.target.closest('.wpan').clientHeight
+    )
+      return;
     const dy = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaMode === 2 ? e.deltaY * 400 : e.deltaY;
     wZoomClient(e.clientX, e.clientY, Math.max(-240, Math.min(240, dy)));
   },
@@ -207,7 +216,7 @@ function wdsLeave(now) {
   wdsOff();
 }
 document.addEventListener('pointerover', e => {
-  if (e.pointerType !== 'mouse' || !e.target.closest?.('#wsvg')) return;
+  if (e.pointerType !== 'mouse' || !e.target.closest?.('.wbox')) return;
   WDS.x = e.clientX;
   WDS.y = e.clientY;
   wdsOn();
@@ -223,7 +232,7 @@ document.addEventListener(
   { passive: true }
 );
 document.addEventListener('pointerout', e => {
-  if (!WDS.on || !e.target.closest?.('#wsvg') || e.relatedTarget?.closest?.('#wsvg')) return;
+  if (!WDS.on || !e.target.closest?.('.wbox') || e.relatedTarget?.closest?.('.wbox')) return;
   wdsLeave(!!e.relatedTarget?.closest?.('#chat'));
 });
 document.addEventListener(
@@ -505,13 +514,13 @@ function pubBox(t) {
 
 /* ---------- 클릭 처리 (다른 화면) ----------
  * 숫자는 확인 순서예요. 작은 번호부터 차례로 확인하고, 처리했으면 NEXT가 아닌 값을 돌려줘요. */
-onClick(27, function clickViews(e, b, d, t) {
+onClick(32, function clickViews(e, b, d, t) {
   if (d.act === 'invite') return invite();
   if (d.act === 'cover') return coverModal(t);
   return NEXT;
 });
 
-onClick(35, function clickViews2(e, b, d, t) {
+onClick(40, function clickViews2(e, b, d, t) {
   if (d.act === 'deltrip') {
     const others = t.members.filter(m => m.role !== 'owner').length,
       pics = allPics(t).length,
@@ -623,7 +632,7 @@ onClick(35, function clickViews2(e, b, d, t) {
   return NEXT;
 });
 
-onClick(64, function clickViews3(e, b, d, t) {
+onClick(69, function clickViews3(e, b, d, t) {
   if (d.act === 'login') {
     const A = window.TN_AUTH;
     if (!A) return;
@@ -654,7 +663,7 @@ onClick(64, function clickViews3(e, b, d, t) {
   return NEXT;
 });
 
-onClick(70, function clickViews4(e, b, d, t) {
+onClick(75, function clickViews4(e, b, d, t) {
   if (d.act === 'sync-upload') {
     window.TN_SYNC?.askAgain();
     return;
@@ -686,7 +695,7 @@ onClick(70, function clickViews4(e, b, d, t) {
   return NEXT;
 });
 
-onClick(91, function clickViews5(e, b, d, t) {
+onClick(96, function clickViews5(e, b, d, t) {
   if (d.wz) {
     const v = WV || WB();
     return wZoomAt(v[0] + v[2] / 2, v[1] + v[3] / 2, +d.wz > 0 ? 2 : 0.5);
@@ -720,7 +729,7 @@ onClick(91, function clickViews5(e, b, d, t) {
   return NEXT;
 });
 
-onClick(98, function clickViews6(e, b, d, t) {
+onClick(103, function clickViews6(e, b, d, t) {
   if (d.cvmode) {
     if (d.cvmode === 'auto') {
       delete t.coverPic;
@@ -745,7 +754,7 @@ onClick(98, function clickViews6(e, b, d, t) {
   return NEXT;
 });
 
-onClick(108, function clickViews7(e, b, d, t) {
+onClick(113, function clickViews7(e, b, d, t) {
   if (d.accept) {
     const m = t.members.find(x => x.id === d.accept);
     m.st = 'ok';
@@ -757,7 +766,7 @@ onClick(108, function clickViews7(e, b, d, t) {
   return NEXT;
 });
 
-onClick(110, function clickViews8(e, b, d, t) {
+onClick(115, function clickViews8(e, b, d, t) {
   if (d.rmstop) {
     const ri = +d.rmstop;
     t.stops.splice(ri, 1);
@@ -810,7 +819,7 @@ onClick(110, function clickViews8(e, b, d, t) {
   return NEXT;
 });
 
-onClick(116, function clickViews9(e, b, d, t) {
+onClick(121, function clickViews9(e, b, d, t) {
   if (d.unit) {
     D.set.unit = d.unit;
     S.ks = 1;

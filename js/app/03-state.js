@@ -445,19 +445,26 @@ const secList = t =>
 /* 항목 화면 왼쪽의 세로 메뉴 (상단 가로 메뉴와 같은 순서·묶음). 넓은 화면에서만 보이고, 좁으면 가로 메뉴를 써요 */
 const subNav = t => {
   const have = new Map(secList(t).map(s => [s[0], s])),
-    k = S.sec || '';
-  return `<nav class="snav" aria-label="${esc(t.title)} 항목"><button class="snt" data-sec="" title="대시보드로">${ic('back', 14)}<span>${esc(t.title)}</span></button>${TGRP.map(
-    g =>
-      g
-        .filter(x => have.has(x))
-        .map(x => {
-          const s = have.get(x);
-          return `<button class="tsi ${x === k ? 'on' : ''}" data-sec="${x}" ${x === k ? 'aria-current="page"' : ''}>${ic(s[2], 15)}<span>${s[1]}</span></button>`;
-        })
-        .join('')
-  )
-    .filter(Boolean)
-    .join('<i class="tsis"></i>')}</nav>`;
+    k = S.sec || '',
+    done = t.status === 'done',
+    more = !done || S.snMore || (k && k !== 'review');
+  const grp = done ? [['review'], ...TGRP.map(g => g.filter(x => x !== 'review'))] : TGRP;
+  const btns = g =>
+    g
+      .filter(x => have.has(x))
+      .map(x => {
+        const s = have.get(x);
+        return `<button class="tsi ${x === k ? 'on' : ''}" data-sec="${x}" ${x === k ? 'aria-current="page"' : ''}>${ic(s[2], 15)}<span>${s[1]}</span></button>`;
+      })
+      .join('');
+  /* 다녀온 여행: 여행 기록을 맨 위에 두고, 나머지 항목은 '추가 정보 보기'를 눌러야 보여요 */
+  const toggle = done
+    ? `<button class="tsm" data-snmore="${more ? 0 : 1}" aria-expanded="${more}"><span>${more ? '추가 정보 접기' : '추가 정보 보기'}</span><b aria-hidden="true">${more ? '▴' : '▾'}</b></button>`
+    : '';
+  const parts = done
+    ? [btns(grp[0]), toggle, ...(more ? grp.slice(1).map(btns) : [])]
+    : grp.map(btns);
+  return `<nav class="snav" aria-label="${esc(t.title)} 항목"><button class="snt" data-sec="" title="대시보드로">${ic('back', 14)}<span>${esc(t.title)}</span></button>${parts.filter(Boolean).join('<i class="tsis"></i>')}</nav>`;
 };
 const setSec = s => {
   S.sec = s;

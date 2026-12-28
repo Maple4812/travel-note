@@ -145,6 +145,25 @@ function chatEl() {
   el = document.createElement('section');
   el.id = 'chat';
   el.setAttribute('aria-label', '채팅');
+  /* 휠은 언제나 채팅 안에서만: 마우스가 창 위에 있으면 (머리줄·입력칸 위라도) 안쪽 목록을 움직이고, 뒤 화면은 움직이지 않아요 */
+  el.addEventListener(
+    'wheel',
+    e => {
+      if (e.ctrlKey) return;
+      const dy =
+        e.deltaMode === 1
+          ? e.deltaY * 16
+          : e.deltaMode === 2
+            ? e.deltaY * el.clientHeight
+            : e.deltaY;
+      let s = e.target.closest('.chl,.chsl,textarea');
+      if (s && s.tagName === 'TEXTAREA' && s.scrollHeight <= s.clientHeight + 1) s = null;
+      s = s || el.querySelector('.chsl') || el.querySelector('.chl');
+      e.preventDefault();
+      if (s) s.scrollTop += dy;
+    },
+    { passive: false }
+  );
   el.innerHTML = `<header class="chh"></header><div class="chl" id="chL" aria-live="polite"></div><div id="chS"></div><form class="chf" id="chF"><button type="button" class="ib" data-chsheet="ev" title="일정·경비 공유" aria-label="일정·경비 공유">${ic('plus', 18)}</button><textarea id="chIn" rows="1" placeholder="메시지 입력…" aria-label="메시지"></textarea><button class="chsend" aria-label="보내기">${ic('arr', 18)}</button></form>`;
   document.body.append(el);
   fab.addEventListener('click', () => chatToggle(true));

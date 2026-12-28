@@ -13,14 +13,14 @@
 | `migrations/20261218064052_public_view.sql` | 로그인 없이 보는 공개 보기 링크 (public_token, set_public_link, public_trip, 공개 여행 사진 읽기) | ✅ 2026-12-18 (커넥터, 기록됨) |
 | `migrations/20261222055918_trip_messages.sql` | 여행 채팅·노트 표 (trip_messages), 권한(볼 수 있는 사람은 읽기·쓰기, 내 것만 지우기), 실시간 알림 | ✅ 2026-12-22 (커넥터, 기록됨) |
 | `migrations/20261226113549_expense_split_mode.sql` | 경비 나누는 방식 칸 `split_mode` 추가 (null = 한 명이 대신 냄·정산, each = 각자 냄·정산 없음) | ✅ 2026-12-26 (커넥터, 기록됨) |
-| `migrations/20261228090000_security_account.sql` | 보안: 편집자가 여행 주인(owner_id)을 바꾸지 못하게, 멤버 행의 계정 연결(user_id)·주인 역할은 초대 수락·링크 참여 함수만 바꾸게. 계정 삭제 함수 `delete_my_account()` | ⏳ 적용 전 |
+| `migrations/20261228054052_security_account.sql` | 보안: 편집자가 여행 주인(owner_id)을 바꾸지 못하게, 멤버 행의 계정 연결(user_id)·주인 역할은 초대 수락·링크 참여 함수만 바꾸게. 계정 삭제 함수 `delete_my_account()` | ✅ 2026-12-28 (커넥터, 기록됨) |
 
 ## Edge Function
 
 | 함수 | 하는 일 | 상태 |
 |---|---|---|
-| `functions/weather` | 노르웨이 기상청(MET Norway) 예보 중계. 기상청은 요청에 앱 이름(User-Agent)을 요구하는데 브라우저는 그걸 못 바꿔서, 이 함수가 대신 받아 와요. 로그인 없이 부를 수 있어요(`verify_jwt = false`). 브라우저 응답 허용(CORS)은 우리 사이트 주소만. | ✅ 2026-12-22 배포 (커넥터, verify_jwt 꺼짐) · ⏳ CORS 제한 배포 전 |
-| `functions/places` | 식당 찾기 중계 (Google Places API (New) 텍스트 검색). API 키는 비밀 값 `GOOGLE_PLACES_KEY`에만 있고 브라우저에는 없어요. 로그인한 사람만 부를 수 있어요 (토큰을 함수 안에서 확인, 한 사람 하루 60번). 결과는 저장하지 않아요 (Google 약관). 사진 필드와 사진 넘겨주기 기능은 쓰지 않아서 뺐어요. CORS는 우리 사이트 주소만. | ✅ 2026-12-25 배포 (v3) · ⏳ v4(사진 제거·CORS 제한) 배포 전 |
+| `functions/weather` | 노르웨이 기상청(MET Norway) 예보 중계. 기상청은 요청에 앱 이름(User-Agent)을 요구하는데 브라우저는 그걸 못 바꿔서, 이 함수가 대신 받아 와요. 로그인 없이 부를 수 있어요(`verify_jwt = false`). 브라우저 응답 허용(CORS)은 우리 사이트 주소만. | ✅ 2026-12-22 배포 (커넥터, verify_jwt 꺼짐) · ✅ 2026-12-28 v3 (CORS 제한) |
+| `functions/places` | 식당 찾기 중계 (Google Places API (New) 텍스트 검색). API 키는 비밀 값 `GOOGLE_PLACES_KEY`에만 있고 브라우저에는 없어요. 로그인한 사람만 부를 수 있어요 (토큰을 함수 안에서 확인, 한 사람 하루 60번). 결과는 저장하지 않아요 (Google 약관). 사진 필드와 사진 넘겨주기 기능은 쓰지 않아서 뺐어요. CORS는 우리 사이트 주소만. | ✅ 2026-12-25 배포 (v3) · ✅ 2026-12-28 v4 (사진 제거·CORS 제한) |
 
 ## 규칙
 

@@ -660,6 +660,41 @@ h3 {
     opacity: 1;
   }
 }
+.sld {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  margin-top: 12px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--mut);
+  font-size: 13px;
+  cursor: pointer;
+  text-align: left;
+}
+.sld:hover {
+  background: var(--hov);
+  color: var(--ink);
+}
+.sld small {
+  font-weight: 700;
+  margin-left: 2px;
+}
+.tl .nb.past {
+  opacity: 0.85;
+}
+.tl .nb.past small {
+  font-variant-numeric: tabular-nums;
+}
+.pix {
+  color: var(--ac);
+}
+.pix svg {
+  flex: none;
+}
 
 .app {
   display: flex;

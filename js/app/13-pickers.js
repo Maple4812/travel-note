@@ -484,7 +484,9 @@ function drawPick() {
             .join('')
         : '');
     if (!h)
-      h = `<p class="empty" style="padding:10px">“${esc(q)}”에 맞는 곳이 없어요. 나라를 먼저 고르면 목록에 없는 도시를 직접 넣을 수 있어요.</p>`;
+      h = `<p class="empty" style="padding:10px 10px 4px">“${esc(q)}”에 맞는 곳이 목록에 없어요.</p>`;
+    if (q.length >= 2)
+      h += `<button class="pi pix" data-pcx="1">${ic('plus', 16)}<b>‘${esc(q)}’ 목록에 없는 곳 찾아서 추가</b><span class="mut">지도에서 찾아요</span></button>`;
   } else if (p.co) {
     const co = CO[p.co];
     h =
@@ -636,7 +638,7 @@ onClick(4, function clickPickers(e, b, d, t) {
   return NEXT;
 });
 
-onClick(60, function clickPickers2(e, b, d, t) {
+onClick(63, function clickPickers2(e, b, d, t) {
   if (d.apfind) return apFind(d.apfind);
   if (d.apick) {
     const o = fpOf(t);
@@ -651,7 +653,7 @@ onClick(60, function clickPickers2(e, b, d, t) {
   return NEXT;
 });
 
-onClick(108, function clickPickers3(e, b, d, t) {
+onClick(111, function clickPickers3(e, b, d, t) {
   if (d.act === 'cancelpick') return clearPick();
   if (d.pickfor !== undefined) return picker(d.pickfor);
   if (d.pco !== undefined) {

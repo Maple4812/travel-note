@@ -51,11 +51,65 @@ const dist = (a, b, c, d) => {
   return 2 * 6371 * Math.asin(Math.sqrt(x));
 };
 const CC = {};
+/* 목록에 없는 도시(사용자가 직접 넣은 곳)의 좌표: OpenStreetMap에서 찾아 이 기기에 기억해 둬요 (찾기 전엔 그 나라 첫 도시 좌표) */
+const CITYK = 'tripnote-cityll-v1';
+let CITYX = null,
+  CGP = Promise.resolve();
+const CGQ = new Set();
+const cityX = () =>
+  (CITYX ??= (() => {
+    try {
+      return JSON.parse(localStorage.getItem(CITYK)) || {};
+    } catch (e) {
+      return {};
+    }
+  })());
+const citySave = () => {
+  try {
+    localStorage.setItem(CITYK, JSON.stringify(CITYX));
+  } catch (e) {}
+};
+function cityGeo(co, c) {
+  const k = co + '|' + c,
+    X = cityX();
+  if (!LIVE || CGQ.has(k) || (X[k] && X[k].fail && Date.now() - X[k].fail < 7 * 864e5)) return;
+  CGQ.add(k);
+  CGP = CGP.then(async () => {
+    try {
+      const r = await fetch(
+        `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&accept-language=ko&countrycodes=${enc(co.toLowerCase())}&q=${enc(c)}`
+      );
+      const j = await r.json();
+      if (j && j[0]) {
+        X[k] = { lat: +j[0].lat, lon: +j[0].lon };
+        delete CC[k];
+        citySave();
+        if (!S.boot) {
+          S.ks = 1;
+          render();
+        }
+      } else {
+        X[k] = { fail: Date.now() };
+        citySave();
+      }
+    } catch (e) {}
+    CGQ.delete(k);
+    await new Promise(r => setTimeout(r, 1100));
+  });
+}
 function ci(s) {
   const k = s.co + '|' + s.c;
   if (CC[k]) return CC[k];
   const co = CO[s.co] || CO.JP;
-  const b = co.cities.find(x => x.n === s.c) || co.cities[0];
+  let b = co.cities.find(x => x.n === s.c);
+  if (!b) {
+    const x = cityX()[k];
+    if (x && x.lat != null) b = { ...co.cities[0], n: s.c, lat: x.lat, lon: x.lon };
+    else {
+      b = co.cities[0];
+      if (CO[s.co] && s.c) setTimeout(() => cityGeo(s.co, s.c), 0);
+    }
+  }
   const lat = b.lat,
     al = Math.abs(lat);
   const km = dist(37.46, 126.44, lat, b.lon),

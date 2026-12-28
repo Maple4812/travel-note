@@ -27,6 +27,24 @@ function side() {
         )
         .join('')
     : '<p class="empty" style="padding:0 10px">아직 계획 중인 여행이 없어요.</p>';
+  /* 다녀온 여행: 기본으로 접혀 있고, 눌러서 펼쳐요 (펼친 상태는 이 기기에 기억) */
+  const dn = D.trips
+    .filter(t => t.status === 'done')
+    .sort((a, b) => b.start.localeCompare(a.start));
+  if (dn.length) {
+    const op =
+      S.sbDone ??
+      (() => {
+        try {
+          return localStorage.getItem('tripnote-sbdone') === '1';
+        } catch (e) {
+          return false;
+        }
+      })();
+    S.sbDone = op;
+    $('#tlist').innerHTML +=
+      `<button type="button" class="sld" data-sbdone="${op ? 0 : 1}" aria-expanded="${op}"><span>다녀온 여행 <small>${dn.length}</small></span><b aria-hidden="true">${op ? '▴' : '▾'}</b></button>${op ? dn.map(t => `<button class="nb past ${S.view === 'trip' && S.id === t.id ? 'on' : ''}" data-go="trip:${esc(t.id)}"><i class="dot" style="background:${ci(t.stops[0]).cl}"></i><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(t.title)}</span><small>${t.start.slice(2, 4)}.${md(t.start)}</small></button>`).join('') : ''}`;
+  }
   const A = window.TN_AUTH;
   if (A && !S.user) {
     $('#me').innerHTML =
@@ -310,7 +328,7 @@ onClick(11, function clickLayout(e, b, d, t) {
   return NEXT;
 });
 
-onClick(31, function clickLayout2(e, b, d, t) {
+onClick(34, function clickLayout2(e, b, d, t) {
   if (d.act === 'side') {
     S.mob ? $('#app').classList.toggle('mopen') : $('#app').classList.toggle('closed');
     setTimeout(drawRoute, 340);
@@ -319,7 +337,7 @@ onClick(31, function clickLayout2(e, b, d, t) {
   return NEXT;
 });
 
-onClick(52, function clickLayout3(e, b, d, t) {
+onClick(55, function clickLayout3(e, b, d, t) {
   if (d.tabsc) {
     const tb = $('#tabs');
     tb?.scrollBy({ left: +d.tabsc * Math.max(160, tb.clientWidth * 0.6), behavior: 'smooth' });
@@ -328,7 +346,7 @@ onClick(52, function clickLayout3(e, b, d, t) {
   return NEXT;
 });
 
-onClick(55, function clickLayout4(e, b, d, t) {
+onClick(58, function clickLayout4(e, b, d, t) {
   if (d.sec !== undefined) {
     if (S.tabDrag && b.closest('#tabs')) return;
     const sw = S.view === 'trip' && !!S.sec && !!d.sec;

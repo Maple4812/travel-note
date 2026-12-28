@@ -2177,6 +2177,37 @@ body.ldrag {
   color: var(--mut);
 }
 
+#gate .note a {
+  color: var(--ac);
+  text-underline-offset: 2px;
+}
+#gate .gfeat {
+  list-style: none;
+  margin: 6px 0 14px;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+  text-align: left;
+  width: 100%;
+}
+#gate .gfeat li {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  font-size: 13.5px;
+  color: var(--mut);
+}
+#gate .gfeat li svg {
+  flex: none;
+  margin-top: 3px;
+  color: var(--ac);
+}
+#gate .gfeat b {
+  display: block;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 700;
+}
 #gate {
   position: fixed;
   inset: 0;

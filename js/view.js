@@ -105,7 +105,7 @@
     const journal = jr
       .map(
         j =>
-          `<article class="jr"><div class="jh">${mdw(j.d)}${j.tm ? ` · ${j.tm}` : ''}</div>${j.pic && U[j.pic] ? `<img src="${esc(U[j.pic])}" alt="여행 기록 사진" loading="lazy" data-big>` : ''}${j.text ? `<p>${esc(j.text)}</p>` : ''}</article>`
+          `<article class="jr"><div class="jh">${mdw(j.d)}${j.tm ? ` · ${j.tm}` : ''}</div>${j.pic && U[j.pic] ? `<img src="${esc(U[j.pic])}" alt="여행 기록 사진" loading="lazy" data-big>` : ''}${j.text ? `<p>${esc(j.text)}</p>` : ''}${j.loc ? `<small class="jloc">${esc(j.loc)}</small>` : ''}</article>`
       )
       .join('');
 

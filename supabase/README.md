@@ -14,6 +14,7 @@
 | `migrations/20261222055918_trip_messages.sql` | 여행 채팅·노트 표 (trip_messages), 권한(볼 수 있는 사람은 읽기·쓰기, 내 것만 지우기), 실시간 알림 | ✅ 2026-12-22 (커넥터, 기록됨) |
 | `migrations/20261226113549_expense_split_mode.sql` | 경비 나누는 방식 칸 `split_mode` 추가 (null = 한 명이 대신 냄·정산, each = 각자 냄·정산 없음) | ✅ 2026-12-26 (커넥터, 기록됨) |
 | `migrations/20261228054052_security_account.sql` | 보안: 편집자가 여행 주인(owner_id)을 바꾸지 못하게, 멤버 행의 계정 연결(user_id)·주인 역할은 초대 수락·링크 참여 함수만 바꾸게. 계정 삭제 함수 `delete_my_account()` | ✅ 2026-12-28 (커넥터, 기록됨) |
+| `migrations/20261228100000_journal_location.sql` | 여행 기록(일기)에 장소 칸 `location`, 구글 지도 장소 링크 `place_link` 추가, 공개 보기(public_trip)에 장소 이름 포함 | ⏳ 적용 전 |
 
 ## Edge Function
 

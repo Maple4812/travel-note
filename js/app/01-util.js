@@ -134,6 +134,7 @@ const copy = (txt, msg) => {
   }
 };
 function modal(h) {
+  $('#md').classList.remove('wide');
   $('#md').innerHTML = h;
   $('#ov').classList.add('on');
 }

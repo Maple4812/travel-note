@@ -216,6 +216,8 @@
       at_time: j.tm ? String(j.tm).slice(0, 5) : null,
       body: String(j.text || ''),
       photo_path: picName(j.pic),
+      location: j.loc ? String(j.loc).slice(0, 120) : null,
+      place_link: j.lk && /^https:\/\/www\.google\.com\/maps\//.test(j.lk) ? String(j.lk).slice(0, 500) : null,
       created_at: new Date(j.at || Date.now()).toISOString()
     };
   }
@@ -228,6 +230,10 @@
       text: r.body || '',
       at: Date.parse(r.created_at) || Date.now()
     });
+    if (r.location) j.loc = String(r.location).slice(0, 120);
+    else delete j.loc;
+    if (r.place_link && /^https:\/\/www\.google\.com\/maps\//.test(r.place_link)) j.lk = r.place_link;
+    else delete j.lk;
     if (r.photo_path && PICS[r.photo_path]) j.pic = PICS[r.photo_path];
     else if (!r.photo_path) j.pic = '';
     return j;

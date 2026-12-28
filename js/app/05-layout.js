@@ -48,7 +48,7 @@ function topBar() {
         ? `<button class="btn sm" data-act="shareM">${ic('share', 16)}내 여행 공유</button>`
         : `<button class="btn sm ac" data-act="invite">${ic('user', 16)}공유</button>`;
   } else
-    c = `<b>${{ new: '새 여행 계획하기', past: '여행 돌아보기', settings: '설정' }[S.view]}</b>`;
+    c = `<b>${S.view === 'new' && S.nf.past ? '지난 여행 기록하기' : { new: '새 여행 계획하기', past: '여행 돌아보기', settings: '설정' }[S.view]}</b>`;
   $('#crumb').innerHTML = c;
   $('#tact').innerHTML = a;
 }
@@ -294,9 +294,12 @@ onClick(11, function clickLayout(e, b, d, t) {
   if (d.go) {
     const [v, id] = d.go.split(':');
     S.view = v;
+    if (v === 'new' && S.nf.past) {
+      S.nf = { ...S.nf, past: false, s: addD(TODAY, 30), e: addD(TODAY, 34) };
+    }
     if (id) {
       S.id = id;
-      setSec('');
+      setSec(D.trips.find(x => x.id === id)?.status === 'done' ? 'review' : '');
     }
     if (S.mob) $('#app').classList.remove('mopen');
     return render();
@@ -304,7 +307,7 @@ onClick(11, function clickLayout(e, b, d, t) {
   return NEXT;
 });
 
-onClick(20, function clickLayout2(e, b, d, t) {
+onClick(26, function clickLayout2(e, b, d, t) {
   if (d.act === 'side') {
     S.mob ? $('#app').classList.toggle('mopen') : $('#app').classList.toggle('closed');
     setTimeout(drawRoute, 340);
@@ -313,7 +316,7 @@ onClick(20, function clickLayout2(e, b, d, t) {
   return NEXT;
 });
 
-onClick(41, function clickLayout3(e, b, d, t) {
+onClick(47, function clickLayout3(e, b, d, t) {
   if (d.tabsc) {
     const tb = $('#tabs');
     tb?.scrollBy({ left: +d.tabsc * Math.max(160, tb.clientWidth * 0.6), behavior: 'smooth' });
@@ -322,7 +325,7 @@ onClick(41, function clickLayout3(e, b, d, t) {
   return NEXT;
 });
 
-onClick(44, function clickLayout4(e, b, d, t) {
+onClick(50, function clickLayout4(e, b, d, t) {
   if (d.sec !== undefined) {
     if (S.tabDrag && b.closest('#tabs')) return;
     const sw = S.view === 'trip' && !!S.sec && !!d.sec;

@@ -1,4 +1,4 @@
-/* 여행 노트 — 로그인 (Supabase Auth: 카카오 · Google)
+/* 다비아 — 로그인 (Supabase Auth: 카카오 · Google)
  *
  * 하는 일
  *  1) config.js의 값으로 Supabase에 연결해요.
@@ -10,11 +10,11 @@
 (function () {
   const C = window.TN_CONFIG || {};
   if (!C.supabaseUrl || !C.supabaseKey) {
-    console.info('[여행 노트] config.js가 비어 있어서 로그인 없이 동작해요.');
+    console.info('[다비아] config.js가 비어 있어서 로그인 없이 동작해요.');
     return;
   }
   if (!window.supabase || !window.supabase.createClient) {
-    console.warn('[여행 노트] Supabase 라이브러리를 불러오지 못했어요.');
+    console.warn('[다비아] Supabase 라이브러리를 불러오지 못했어요.');
     return;
   }
 

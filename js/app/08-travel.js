@@ -226,7 +226,7 @@ const affNote = () => {
   const P = PARTNER(),
     L = [P.agodaCid && '아고다', P.tripAllianceId && P.tripSid && '트립닷컴'].filter(Boolean);
   return L.length
-    ? `<p class="adnote"><b>광고</b> ${L.join('·')} 링크는 제휴 링크예요. 이 링크로 예약하면 여행 노트가 해당 회사에서 예약 금액의 일부를 수수료로 받아요. 예약하는 분이 내는 가격은 같아요.</p>`
+    ? `<p class="adnote"><b>광고</b> ${L.join('·')} 링크는 제휴 링크예요. 이 링크로 예약하면 다비아가 해당 회사에서 예약 금액의 일부를 수수료로 받아요. 예약하는 분이 내는 가격은 같아요.</p>`
     : '';
 };
 const stp = (k, f, v, min, max, lab, sub = '') =>

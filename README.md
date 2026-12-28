@@ -73,7 +73,7 @@ travel-note/
 
 > `config.js`에는 **Publishable key**(`sb_publishable_…`)만 넣어요. 공개돼도 괜찮은 키예요. **Secret key는 절대 코드에 넣지 마세요.**
 
-> **식당 자세히 보기 (`mapsKey`)**: 식당을 누르면 Google Places UI Kit 카드(사진·영업시간·리뷰)가 창으로 떠요. `config.js`의 `TN_CONFIG`에 `mapsKey: '브라우저용 Google 키'`를 넣어요. 이 키는 화면 코드에 들어가는 공개용이라, Google Cloud에서 **우리 사이트 주소로만** 쓰게 묶고 **Maps JavaScript API·Places UI Kit만** 허용해 두세요. 비어 있으면 창에 "구글 지도에서 열기"만 보여요. 식당 검색용 서버 키(`GOOGLE_PLACES_KEY`, Supabase 비밀 값)와는 다른 키예요.
+> **식당 자세히 보기 (`mapsKey`)**: 식당을 누르면 Google Places UI Kit 카드(사진·영업시간·리뷰)가 창으로 떠요. `config.js`의 `TN_CONFIG`에 `mapsKey: '브라우저용 Google 키'`를 넣어요. 이 키는 화면 코드에 들어가는 공개용이라, Google Cloud에서 **우리 사이트 주소로만** 쓰게 묶고 **Maps JavaScript API·Places UI Kit·Geocoding API만** 허용해 두세요. (동선 보기의 구글 지도와 장소 위치 찾기에도 같은 키를 써요.) 비어 있으면 창에 "구글 지도에서 열기"만 보여요. 식당 검색용 서버 키(`GOOGLE_PLACES_KEY`, Supabase 비밀 값)와는 다른 키예요.
 
 ## 실행해 보기
 

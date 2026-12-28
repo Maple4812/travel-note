@@ -141,9 +141,35 @@ function geoOf(t, e) {
   const v = geoText(e);
   if (v) {
     const r = geoDB()[geoKey(v, c)];
-    if (r && r.ll) return { ll: r.ll, n: v, lo: v, c, osm: 1 };
+    if (r && r.ll && !(r.s === 'g' && Date.now() - r.at > 30 * 864e5))
+      return { ll: r.ll, n: v, lo: v, c, osm: r.s !== 'g' };
   }
   return null;
+}
+/* Google 위치 검색 (브라우저 키에 Geocoding API가 켜져 있을 때). 한국어 장소 이름을 잘 찾아요. 꺼져 있으면 OpenStreetMap만 써요 */
+let GGEO = 1;
+async function gGeo(q, c0) {
+  if (!GGEO) return null;
+  try {
+    await gmpLoad();
+  } catch (e) {
+    GGEO = 0;
+    return null;
+  }
+  try {
+    const r = await new google.maps.Geocoder().geocode({
+      address: q,
+      language: 'ko',
+      bounds: { south: c0.lat - 0.6, west: c0.lon - 0.6, north: c0.lat + 0.6, east: c0.lon + 0.6 }
+    });
+    const ll = (r.results || [])
+      .map(x => [x.geometry.location.lat(), x.geometry.location.lng()])
+      .find(ll => km(ll, [c0.lat, c0.lon]) <= 80);
+    return ll || null;
+  } catch (e) {
+    if (/REQUEST_DENIED|OVER_QUERY_LIMIT/.test(String(e && (e.code || e.message)))) GGEO = 0;
+    return null;
+  }
 }
 /* OpenStreetMap(Nominatim) 검색: 1초에 1번, 찾은 결과와 못 찾은 결과(7일) 모두 기억해서 같은 장소는 다시 묻지 않아요 */
 const GEOP = new Set();
@@ -153,7 +179,7 @@ function geoFill(t, d) {
     now = Date.now(),
     todo = [];
   t.ev
-    .filter(e => e.d === d && e.cat !== 'fly' && e.cat !== 'move')
+    .filter(e => e.d === d && e.cat !== 'fly')
     .forEach(e => {
       if (geoOf(t, e)) return;
       const v = geoText(e);
@@ -161,7 +187,9 @@ function geoFill(t, d) {
       const s = stopOn(t, e.d),
         k = geoKey(v, s.c),
         r = db[k];
-      if (r && (r.ll || now - r.at < 7 * 864e5)) return;
+      const canG = !!(GGEO && window.TN_CONFIG && TN_CONFIG.mapsKey);
+      if (r && r.ll && !(r.s === 'g' && now - r.at > 30 * 864e5)) return;
+      if (r && !r.ll && (r.g || !canG) && now - r.at < 7 * 864e5) return;
       if (GEOP.has(k)) return;
       GEOP.add(k);
       todo.push({ k, v, s });
@@ -181,9 +209,14 @@ function geoFill(t, d) {
         return j.map(o => [+o.lat, +o.lon]).find(ll => km(ll, [c0.lat, c0.lon]) <= 80);
       };
       try {
-        let ll = await ask(x.v);
-        if (!ll && en) ll = await ask(x.v + ' ' + en);
-        db[x.k] = ll ? { ll, at: Date.now() } : { at: Date.now() };
+        let ll = await gGeo(x.v, c0),
+          src = 'g';
+        if (!ll) {
+          src = 'o';
+          ll = await ask(x.v);
+          if (!ll && en) ll = await ask(x.v + ' ' + en);
+        }
+        db[x.k] = ll ? { ll, at: Date.now(), s: src } : { at: Date.now(), g: GGEO ? 1 : 0 };
         if (ll) found++;
       } catch (e) {}
       GEOP.delete(x.k);
@@ -208,19 +241,24 @@ function routeInfo(t, d) {
     segs = [[]];
   let unkBetween = false;
   es.forEach(e => {
-    if (e.cat === 'fly' || e.cat === 'move') {
+    const hasLoc = !!((e.loc && e.loc.trim()) || e.link || e.sp);
+    if (e.cat === 'fly') {
       rows.push({ e, mv: 1 });
       if (segs[segs.length - 1].length) segs.push([]);
       unkBetween = false;
       return;
-    }
+    } // 비행기: 도시가 바뀌니 여기서 끊어요
+    if (e.cat === 'move' && !hasLoc) {
+      rows.push({ e, mv: 1 });
+      return;
+    } // 도착지 없는 이동: 건너뛰기만 (동선은 이어요)
     const g = geoOf(t, e);
-    rows.push({ e, g });
+    rows.push({ e, g, nl: !hasLoc && !g });
     if (g) {
       const sg = segs[segs.length - 1];
       sg.push({ e, g, ub: unkBetween && sg.length > 0 });
       unkBetween = false;
-    } else if (e.cat !== 'stay' && segs[segs.length - 1].length) unkBetween = true;
+    } else if (hasLoc && e.cat !== 'stay' && segs[segs.length - 1].length) unkBetween = true;
   });
   const legs = [];
   segs.forEach(sg => {
@@ -288,7 +326,14 @@ function routeInfo(t, d) {
     }
   });
   const pts = segs.flat();
-  return { rows, segs, legs, sug, pts, unk: rows.filter(r => !r.mv && !r.g && r.e.cat !== 'stay') };
+  return {
+    rows,
+    segs,
+    legs,
+    sug,
+    pts,
+    unk: rows.filter(r => !r.mv && !r.g && !r.nl && r.e.cat !== 'stay')
+  };
 }
 function dayLink(t, d) {
   const city = stopOn(t, d).c;
@@ -380,22 +425,22 @@ function rtMap(R, t) {
   const bw = nice / kpp;
   return `<svg class="rtmap" viewBox="0 0 ${W} ${H}" role="img" aria-label="하루 동선 지도">${g}<g transform="translate(14,${H - 14})"><line x1="0" y1="0" x2="${bw}" y2="0" stroke="var(--mut)" stroke-width="2"/><line x1="0" y1="-4" x2="0" y2="0" stroke="var(--mut)" stroke-width="2"/><line x1="${bw}" y1="-4" x2="${bw}" y2="0" stroke="var(--mut)" stroke-width="2"/><text x="${bw + 6}" y="4" font-size="11" fill="var(--mut)">${nice < 1 ? nice * 1000 + 'm' : nice + 'km'}</text></g>${R.sug ? `<g transform="translate(${W - 150},${H - 14})" font-size="11" fill="var(--mut)"><line x1="0" y1="-4" x2="18" y2="-4" stroke="var(--ac)" stroke-width="3"/><text x="22" y="0">지금</text><line x1="58" y1="-4" x2="76" y2="-4" stroke="#1aa36b" stroke-width="3" stroke-dasharray="2 5" stroke-linecap="round"/><text x="80" y="0">추천 순서</text></g>` : ''}</svg>`;
 }
+/* 하루 동선 창: 왼쪽 구글 지도(키가 있을 때, 없으면 간단한 그림) + 오른쪽 일정 목록 */
 function routeModal(t, d) {
   S.rtd = d;
   const gp = geoFill(t, d);
   if (gp)
     gp.then(n => {
-      if (n && S.rtd === d && $('#ov').classList.contains('on') && $('#md .rtlist'))
-        routeModal(t, d);
+      if (n && S.rtd === d && $('#ov').classList.contains('on') && $('#md .rtw')) routeModal(t, d);
     });
   const days = span(t.start, t.end),
     R = routeInfo(t, d),
     city = stopOn(t, d).c,
     lk = dayLink(t, d),
-    osm = R.rows.some(r => r.g && r.g.osm);
+    osm = R.rows.some(r => r.g && r.g.osm),
+    hasKey = !!(window.TN_CONFIG && TN_CONFIG.mapsKey);
   const legH = l =>
-    `<div class="rtl ${l.ub ? 'unk' : ''}">${l.ub ? '<span class="rts">사이에 위치를 모르는 일정이 있어요</span>' : ''}<a href="${esc(gdir(l.a.g.lo || l.a.g.n, l.b.g.lo || l.b.g.n, l.b.g.c))}" target="_blank" rel="noopener">${ic('pin', 13)}다음 장소까지 길찾기</a></div>`;
-  let n = 0;
+    `<div class="rtl ${l.ub ? 'unk' : ''}">${l.ub ? '<span class="rts">사이에 위치를 찾지 못한 일정이 있어요</span>' : ''}<a href="${esc(gdir(l.a.g.lo || l.a.g.n, l.b.g.lo || l.b.g.n, l.b.g.c))}" target="_blank" rel="noopener">${ic('pin', 13)}다음 장소까지 길찾기</a></div>`;
   const idx = new Map(R.pts.map((x, i) => [x.e.id, i + 1]));
   let body = '';
   R.rows.forEach(r => {
@@ -403,17 +448,122 @@ function routeModal(t, d) {
       c = catOf(t, e.cat).c;
     const lg = R.legs.find(l => l.b.e.id === e.id);
     if (lg) body += legH(lg);
-    body += `<div class="rte ${r.g ? '' : 'no'}" style="--c:${c}"><span class="rtn">${r.g ? idx.get(e.id) : r.mv ? ic('arr', 13) : '?'}</span><span class="rtt"><b>${esc(e.title)}</b><small>${e.s}–${shw(e.e)}${r.g ? ' · ' + esc(r.g.n) : r.mv ? ' · 이동 일정이라 점검에서 건너뛰어요' : e.cat === 'stay' ? '' : ' · 위치를 알 수 없어요'}</small></span></div>`;
+    body += `<div class="rte ${r.g ? '' : 'no'} ${r.nl || r.mv ? 'dim' : ''}" style="--c:${c}" ${r.g ? `data-rtpt="${idx.get(e.id) - 1}" role="button" tabindex="0"` : ''}><span class="rtn">${r.g ? idx.get(e.id) : r.mv ? ic('arr', 13) : r.nl ? '·' : '?'}</span><span class="rtt"><b>${esc(e.title)}</b><small>${e.s}–${shw(e.e)}${r.g ? ' · ' + esc(r.g.n) : r.mv ? ' · 이동' : e.cat === 'stay' ? '' : r.nl ? ' · 위치 없음' : ' · 위치를 찾지 못했어요'}</small></span></div>`;
   });
   const sg = R.sug;
-  modal(`<h3>하루 동선</h3><div class="rtd">${days.map((x, i) => `<button class="${x === d ? 'on' : ''}" data-route="${x}"><b>${i + 1}일차</b><small>${md(x)}</small></button>`).join('')}</div>
- <p class="mut" style="margin:6px 0 10px;font-size:14px">${mdw(d)} · ${esc(city)} · ${R.pts.length < 2 ? '위치를 아는 일정이 2개 이상이면 지도에 순서를 그려 드려요' : `장소 ${R.pts.length}곳을 일정 순서대로 이었어요`}</p>
- ${R.pts.length ? rtMap(R, t) : ''}
+  const mapBox = R.pts.length
+    ? `<div class="rtgm" id="rtgm">${rtMap(R, t)}</div>`
+    : `<div class="rtgm empty">${ic('pin', 26)}<span>이날은 위치를 아는 일정이 없어요</span></div>`;
+  modal(`<div class="rtw"><div class="rthd"><h3>하루 동선</h3><button class="icon" data-act="close" aria-label="닫기">${ic('x', 18)}</button></div>
+ <div class="rtd">${days.map((x, i) => `<button class="${x === d ? 'on' : ''}" data-route="${x}"><b>${i + 1}일차</b><small>${md(x)}</small></button>`).join('')}</div>
+ <p class="mut rtsum">${mdw(d)} · ${esc(city)} · ${R.pts.length < 2 ? '위치를 아는 일정이 2개 이상이면 순서대로 이어 드려요' : `장소 ${R.pts.length}곳을 일정 순서대로 이었어요`}</p>
+ <div class="rtg">${mapBox}<div class="rtside">
  ${sg ? `<div class="rtsug"><b>${ic('pin', 15)}이 순서로 다니면 왔다 갔다 하는 길이 줄어요</b><span>${sg.order.map((x, i) => esc(x.e.title)).join(' → ')}</span>${sg.ok ? `<button class="btn sm ac" data-act="rtapply">이 순서로 바꾸기</button><small class="mut">‘${sg.moved.map(e => esc(e.title)).join('’, ‘')}’의 시간만 서로 바꿔요. 식사·숙소·예약한 일정은 그대로 둬요.</small>` : `<small class="mut">일정 길이가 달라서 바꾸면 다른 일정과 겹쳐요. 일정표에서 직접 옮겨 보세요.</small>`}</div>` : ''}
  <div class="rtlist">${body || '<p class="empty">이날은 일정이 없어요.</p>'}</div>
- ${gp ? `<p class="note">${ic('pin', 13)} 위치를 모르는 일정의 장소를 지도에서 찾는 중이에요…</p>` : ''}${R.unk.length && !gp ? `<p class="note">위치를 찾지 못한 일정은 점검에서 빠져요. 위치에 정확한 장소 이름·주소를 적거나 구글 지도 링크를 붙여 넣으면 함께 점검돼요.</p>` : ''}${osm ? `<p class="note" style="font-size:11.5px">일부 위치: © OpenStreetMap 기여자</p>` : ''}
- <p class="note">${sg ? '추천 순서는 장소 사이 직선거리만 비교한 거예요. ' : ''}실제 이동 경로와 시간은 길찾기에서 확인하세요.</p>
- <div class="mf">${lk ? `<a class="btn" href="${esc(lk)}" target="_blank" rel="noopener">${ic('pin', 16)}구글 지도에서 하루 동선 보기</a>` : ''}<span class="sp"></span><button class="btn" data-act="close">닫기</button></div>`);
+ ${gp ? `<p class="note">${ic('pin', 13)} 위치를 모르는 장소를 지도에서 찾는 중이에요…</p>` : ''}${R.unk.length && !gp ? `<p class="note">위치를 찾지 못한 일정은 지도에서 빠져요. 위치 칸에 정확한 장소 이름·주소를 적거나 구글 지도 링크를 붙여 넣어 보세요.</p>` : ''}${osm ? `<p class="note" style="font-size:11.5px">일부 위치: © OpenStreetMap 기여자</p>` : ''}
+ <p class="note">${sg ? '추천 순서는 장소 사이 직선거리만 비교한 거예요. ' : ''}실제 이동 경로와 시간은 길찾기에서 확인하세요.</p></div></div>
+ <div class="mf">${lk ? `<a class="btn" href="${esc(lk)}" target="_blank" rel="noopener">${ic('pin', 16)}구글 지도에서 하루 동선 보기</a>` : ''}<span class="sp"></span><button class="btn" data-act="close">닫기</button></div></div>`);
+  if (hasKey && R.pts.length)
+    gmpLoad()
+      .then(() => drawRtMap(R, t, d))
+      .catch(() => {});
+}
+let RTM = null;
+async function drawRtMap(R, t, d) {
+  const el = $('#rtgm');
+  if (!el || S.rtd !== d) return;
+  const { Map, InfoWindow } = await google.maps.importLibrary('maps');
+  if (!$('#rtgm') || S.rtd !== d) return;
+  el.innerHTML = '';
+  el.classList.add('gmon');
+  const m = new Map(el, {
+    disableDefaultUI: true,
+    zoomControl: true,
+    fullscreenControl: true,
+    gestureHandling: 'greedy',
+    clickableIcons: false
+  });
+  const iw = new InfoWindow(),
+    b = new google.maps.LatLngBounds(),
+    mk = [];
+  R.pts.forEach((x, i) => {
+    const pos = { lat: x.g.ll[0], lng: x.g.ll[1] },
+      c = catOf(t, x.e.cat).c;
+    b.extend(pos);
+    const k = new google.maps.Marker({
+      map: m,
+      position: pos,
+      zIndex: 100 + i,
+      title: `${i + 1}. ${x.e.title}`,
+      label: { text: String(i + 1), color: '#fff', fontWeight: '800', fontSize: '12px' },
+      icon: {
+        path: google.maps.SymbolPath.CIRCLE,
+        scale: 13,
+        fillColor: c,
+        fillOpacity: 1,
+        strokeColor: '#fff',
+        strokeWeight: 2.5,
+        labelOrigin: new google.maps.Point(0, 0)
+      }
+    });
+    k.addListener('click', () => rtFocus(i));
+    mk.push(k);
+  });
+  R.legs.forEach(l => {
+    const a = R.pts.indexOf(l.a),
+      z = R.pts.indexOf(l.b);
+    if (a < 0 || z < 0) return;
+    new google.maps.Polyline({
+      map: m,
+      path: [mk[a].getPosition(), mk[z].getPosition()],
+      strokeColor: '#1c7ed6',
+      strokeOpacity: l.ub ? 0 : 0.85,
+      strokeWeight: 3.5,
+      geodesic: true,
+      icons: [
+        ...(l.ub
+          ? [
+              {
+                icon: { path: 'M 0,-1 0,1', strokeOpacity: 0.9, strokeColor: '#e8590c', scale: 3 },
+                offset: '0',
+                repeat: '12px'
+              }
+            ]
+          : []),
+        {
+          icon: {
+            path: google.maps.SymbolPath.FORWARD_CLOSED_ARROW,
+            scale: 3,
+            fillColor: l.ub ? '#e8590c' : '#1c7ed6',
+            fillOpacity: 1,
+            strokeWeight: 0
+          },
+          offset: '55%'
+        }
+      ]
+    });
+  });
+  if (R.pts.length === 1) {
+    m.setCenter(b.getCenter());
+    m.setZoom(15);
+  } else m.fitBounds(b, 56);
+  RTM = { m, iw, mk, R, t };
+}
+function rtFocus(i) {
+  const M = RTM,
+    x = M && M.R.pts[i];
+  document.querySelectorAll('.rte.hl').forEach(e => e.classList.remove('hl'));
+  const row = document.querySelector(`.rte[data-rtpt="${i}"]`);
+  if (row) {
+    row.classList.add('hl');
+    row.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }
+  if (!x || !M.mk[i] || !$('#rtgm.gmon')) return;
+  M.m.panTo(M.mk[i].getPosition());
+  M.iw.setContent(
+    `<div style="font:600 13px/1.4 system-ui;max-width:220px">${i + 1}. ${esc(x.e.title)}<div style="font-weight:400;color:#666">${x.e.s}–${shw(x.e.e)} · ${esc(x.g.n)}</div></div>`
+  );
+  M.iw.open({ map: M.m, anchor: M.mk[i] });
 }
 function spDay(t, s) {
   const ds = span(s.from, s.to);
@@ -705,7 +855,7 @@ function spAdd(t, key) {
 
 /* ---------- 클릭 처리 (추천 장소·식당·동선) ----------
  * 숫자는 확인 순서예요. 작은 번호부터 차례로 확인하고, 처리했으면 NEXT가 아닌 값을 돌려줘요. */
-onClick(64, function clickSpots(e, b, d, t) {
+onClick(65, function clickSpots(e, b, d, t) {
   if (d.act === 'rtapply') {
     const R = routeInfo(t, S.rtd),
       sg = R.sug;
@@ -769,7 +919,7 @@ onClick(64, function clickSpots(e, b, d, t) {
   return NEXT;
 });
 
-onClick(73, function clickSpots2(e, b, d, t) {
+onClick(74, function clickSpots2(e, b, d, t) {
   if (d.act === 'foodev') {
     const day =
       S.focus && S.focus >= t.start && S.focus <= t.end ? S.focus : span(t.start, t.end)[0];

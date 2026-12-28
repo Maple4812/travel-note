@@ -2,7 +2,8 @@
  *
  * 하는 일
  *  1) 서비스 워커(sw.js)를 등록해서, 인터넷이 없어도 앱이 열리게 해요.
- *  2) 새 버전이 배포되면 "새 버전이 있어요 · 새로고침" 안내를 띄워요.
+ *  2) 새 버전이 배포되면 받자마자 자리를 맡고(sw.js), "새 버전이 준비됐어요 · 새로고침" 안내를 띄워요.
+ *     앱 파일은 인터넷 먼저라, 안내를 놓쳐도 다음 새로고침 때 최신 버전이 열려요.
  *  3) 인터넷이 끊기거나 다시 연결되면 알려 주고, 끊긴 동안에는 화면 아래에 '오프라인' 표시를 둬요.
  *     (끊긴 동안 고친 내용은 이 기기에 저장돼 있다가, 연결되면 sync.js가 서버에 올려요.)
  *
@@ -43,10 +44,18 @@
   if (!('serviceWorker' in navigator) || !/^https?:$/.test(location.protocol)) return;
   let reloading = false;
   let asked = false;
+  const hadCtl = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.addEventListener('controllerchange', () => {
-    if (asked && !reloading) {
+    if (reloading) return;
+    if (asked) {
       reloading = true;
       location.reload();
+    } else if (hadCtl) {
+      // 새 버전이 받자마자 자리를 맡았어요. 지금 화면은 예전 코드라 새로고침하면 바뀐 기능이 적용돼요
+      toast('새 버전이 준비됐어요.', '새로고침', () => {
+        reloading = true;
+        location.reload();
+      });
     }
   });
   function offerUpdate(reg) {

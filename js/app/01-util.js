@@ -96,6 +96,9 @@ const I = {
   fork: '<path d="M7 3v8M4 3v5a3 3 0 0 0 6 0V3M7 11v10M17 3c-2 0-3 3-3 6s1 4 3 4v8"/>',
   trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>'
 };
+/* 다비아 로고 (D 안에 위치 핀) */
+const logoMark = S =>
+  `<svg width="${S}" height="${S}" viewBox="110 92 292 328" aria-hidden="true"><path d="M150 132 H246 A124 124 0 0 1 246 380 H150 Z" fill="none" stroke="#fff" stroke-width="48" stroke-linejoin="round"/><path fill="#fff" fill-rule="evenodd" d="M258 318 C258 318 212 274 212 242 A46 46 0 0 1 304 242 C304 274 258 318 258 318 Z M274 242 A16 16 0 1 0 242 242 A16 16 0 1 0 274 242 Z"/></svg>`;
 const ic = (k, s = 18) =>
   `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${I[k]}</svg>`;
 const toast = (m, act, fn) => {

@@ -169,13 +169,15 @@ function chatEl() {
   /* 일부 마우스 프로그램(부드러운 스크롤)은 휠 신호 없이 '페이지의 주 스크롤 칸'을 직접 스크롤시켜요.
     그래서 마우스가 채팅 창 위에 있는 동안만 일정표 칸을 잠그고, 그 자리에 보이지 않는 칸을 둬요.
     그 칸이 움직이면 같은 양만큼 채팅을 움직이고 칸은 가운데로 되돌려요(화면에 그려지는 건 없어요) */
-  const CHV = { on: false, mid: 0, sp: null };
+  const CHV = { on: false, mid: 0, sp: null, last: 0, t: 0 };
   const chvOff = () => {
+    clearTimeout(CHV.t);
     if (!CHV.on) return;
     CHV.on = false;
     const H = document.documentElement,
       B = document.body,
       v = $('#view');
+    H.scrollTop = 0;
     CHV.sp?.remove();
     H.style.overflowY = '';
     H.style.scrollbarWidth = '';
@@ -184,6 +186,7 @@ function chatEl() {
     if (v) v.style.overflowY = '';
   };
   const chvOn = () => {
+    clearTimeout(CHV.t);
     if (CHV.on || !el.classList.contains('on') || matchMedia('(max-width:820px)').matches) return;
     const H = document.documentElement,
       B = document.body,
@@ -204,7 +207,17 @@ function chatEl() {
     H.scrollTop = CHV.mid;
   };
   el.addEventListener('pointerenter', chvOn);
-  el.addEventListener('pointerleave', chvOff);
+  /* 채팅에서 스크롤하던 중에 마우스가 창 밖으로 나가도, 스크롤이 멈출 때까지는 계속 채팅만 움직여요 */
+  const chvLeave = () => {
+    clearTimeout(CHV.t);
+    if (!CHV.on) return;
+    if (Date.now() - CHV.last < 450) {
+      CHV.t = setTimeout(chvLeave, 120);
+      return;
+    }
+    chvOff();
+  };
+  el.addEventListener('pointerleave', chvLeave);
   window.TN_CHVOFF = chvOff;
   document.addEventListener(
     'scroll',
@@ -217,6 +230,7 @@ function chatEl() {
       const H = document.documentElement,
         d = H.scrollTop - CHV.mid;
       if (Math.abs(d) < 1) return;
+      CHV.last = Date.now();
       const s = el.querySelector('.chsl') || el.querySelector('.chl');
       if (s) s.scrollTop += d;
       H.scrollTop = CHV.mid;

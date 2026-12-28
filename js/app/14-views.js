@@ -118,11 +118,14 @@ function wSvgPt(e) {
 }
 let WCT = null,
   WP = null;
+let WAN = 0;
 function wAnim(to) {
-  const from = WV || WB(),
+  const id = ++WAN,
+    from = WV || WB(),
     t0 = performance.now(),
     dur = matchMedia('(prefers-reduced-motion:reduce)').matches ? 1 : 480;
   const step = now => {
+    if (id !== WAN) return;
     const p = Math.min(1, (now - t0) / dur),
       e = p < 0.5 ? 2 * p * p : 1 - (-2 * p + 2) ** 2 / 2;
     wSet(from.map((f, i) => f + (to[i] - f) * e));
@@ -130,6 +133,129 @@ function wAnim(to) {
   };
   requestAnimationFrame(step);
 }
+/* 휠로 확대·축소: 마우스가 있는 곳을 중심으로 바로 바꿔요 (애니메이션 없이 휠을 따라가요) */
+function wZoomNow(cx, cy, f) {
+  WAN++;
+  const v = WV || WB();
+  wSet(wClamp([cx - (cx - v[0]) / f, cy - (cy - v[1]) / f, v[2] / f, v[3] / f]));
+}
+function wZoomClient(x, y, dy) {
+  const sv = $('#wsvg');
+  if (!sv || !WORLD) return;
+  const p = wSvgPt({ clientX: x, clientY: y });
+  wZoomNow(p.x, p.y, Math.exp(-dy * 0.0022));
+}
+document.addEventListener(
+  'wheel',
+  e => {
+    if (!e.target.closest?.('#wsvg') || !WORLD) return;
+    e.preventDefault();
+    const dy = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaMode === 2 ? e.deltaY * 400 : e.deltaY;
+    wZoomClient(e.clientX, e.clientY, Math.max(-240, Math.min(240, dy)));
+  },
+  { passive: false }
+);
+/* 휠 신호 없이 화면을 직접 스크롤하는 마우스 프로그램(부드러운 스크롤)용: 지도 위에 있는 동안 일정 칸을 잠그고
+   보이지 않는 칸으로 스크롤을 받아 확대·축소로 바꿔요 (채팅 창과 같은 방식) */
+const WDS = { on: false, mid: 0, prev: 0, sp: null, last: 0, t: 0, rc: 0, x: 0, y: 0 };
+function wdsOff() {
+  clearTimeout(WDS.t);
+  clearTimeout(WDS.rc);
+  if (!WDS.on) return;
+  WDS.on = false;
+  const H = document.documentElement,
+    B = document.body,
+    v = $('#view');
+  H.scrollTop = 0;
+  WDS.sp?.remove();
+  H.style.overflowY = '';
+  H.style.scrollbarWidth = '';
+  B.style.position = '';
+  B.style.inset = '';
+  if (v) v.style.overflowY = '';
+}
+function wdsOn() {
+  clearTimeout(WDS.t);
+  if (WDS.on || document.body.style.position === 'fixed' || matchMedia('(max-width:820px)').matches)
+    return;
+  const H = document.documentElement,
+    B = document.body,
+    v = $('#view');
+  if (!WDS.sp) {
+    WDS.sp = document.createElement('div');
+    WDS.sp.setAttribute('aria-hidden', 'true');
+    WDS.sp.style.cssText = 'height:400vh;width:1px;pointer-events:none;visibility:hidden';
+  }
+  WDS.on = true;
+  B.style.position = 'fixed';
+  B.style.inset = '0';
+  H.style.overflowY = 'auto';
+  H.style.scrollbarWidth = 'none';
+  H.append(WDS.sp);
+  if (v) v.style.overflowY = 'hidden';
+  WDS.mid = Math.round((H.scrollHeight - innerHeight) / 2);
+  H.scrollTop = WDS.mid;
+  WDS.prev = H.scrollTop;
+}
+function wdsLeave(now) {
+  clearTimeout(WDS.t);
+  if (!WDS.on) return;
+  if (!now && Date.now() - WDS.last < 450) {
+    WDS.t = setTimeout(() => wdsLeave(), 120);
+    return;
+  }
+  wdsOff();
+}
+document.addEventListener('pointerover', e => {
+  if (e.pointerType !== 'mouse' || !e.target.closest?.('#wsvg')) return;
+  WDS.x = e.clientX;
+  WDS.y = e.clientY;
+  wdsOn();
+});
+document.addEventListener(
+  'pointermove',
+  e => {
+    if (WDS.on) {
+      WDS.x = e.clientX;
+      WDS.y = e.clientY;
+    }
+  },
+  { passive: true }
+);
+document.addEventListener('pointerout', e => {
+  if (!WDS.on || !e.target.closest?.('#wsvg') || e.relatedTarget?.closest?.('#wsvg')) return;
+  wdsLeave(!!e.relatedTarget?.closest?.('#chat'));
+});
+document.addEventListener(
+  'scroll',
+  e => {
+    if (!WDS.on || e.target !== document) return;
+    if (!$('#wsvg')) {
+      wdsOff();
+      return;
+    }
+    const H = document.documentElement,
+      cur = H.scrollTop,
+      d = cur - WDS.prev;
+    WDS.prev = cur;
+    if (Math.abs(d) < 0.5) return;
+    WDS.last = Date.now();
+    wZoomClient(WDS.x, WDS.y, Math.max(-240, Math.min(240, d)));
+    const room = H.scrollHeight - innerHeight;
+    clearTimeout(WDS.rc);
+    if (cur < innerHeight * 0.5 || cur > room - innerHeight * 0.5) {
+      H.scrollTop = WDS.mid;
+      WDS.prev = H.scrollTop;
+    } else
+      WDS.rc = setTimeout(() => {
+        if (WDS.on) {
+          H.scrollTop = WDS.mid;
+          WDS.prev = H.scrollTop;
+        }
+      }, 500);
+  },
+  true
+);
 function wZoom(k) {
   const sv = $('#wsvg'),
     el = sv?.querySelector(`path[data-wc="${k}"]`);
@@ -284,7 +410,7 @@ function pastView() {
     .sort((a, b) => b.start.localeCompare(a.start));
   const cities = new Set(ps.flatMap(t => t.stops.map(s => s.co + s.c))),
     cos = new Set(ps.flatMap(t => t.stops.map(s => s.co)));
-  return `<div class="wrap dt"><h1 style="font-size:clamp(28px,4vw,40px);font-weight:800">여행 돌아보기</h1><div class="wmap" id="wmap"><p class="sub" style="padding:20px">지도를 불러오는 중…</p></div><div class="stats"><div><span class="sub">다녀온 여행</span><b>${ps.length}번</b></div><div><span class="sub">나라</span><b>${cos.size}곳</b></div><div><span class="sub">도시</span><b>${cities.size}곳</b></div><div><span class="sub">여행한 날</span><b>${ps.reduce((a, t) => a + nights(t) + 1, 0)}일</b></div></div>
+  return `<div class="wrap dt"><div class="pvh"><h1 style="font-size:clamp(28px,4vw,40px);font-weight:800">여행 돌아보기</h1><button class="btn ac" data-act="newpast">${ic('plus', 16)}지난 여행 기록하기</button></div><div class="wmap" id="wmap"><p class="sub" style="padding:20px">지도를 불러오는 중…</p></div><div class="stats"><div><span class="sub">다녀온 여행</span><b>${ps.length}번</b></div><div><span class="sub">나라</span><b>${cos.size}곳</b></div><div><span class="sub">도시</span><b>${cities.size}곳</b></div><div><span class="sub">여행한 날</span><b>${ps.reduce((a, t) => a + nights(t) + 1, 0)}일</b></div></div>
  <div class="grid">${ps.length ? ps.map((t, i) => `<button class="pcard" style="--i:${i}" data-go="trip:${esc(t.id)}"><div class="cv">${cover(t)}</div><div class="bd"><b style="font-size:17px">${esc(t.title)}</b><span class="sub">${t.start.slice(0, 4)}. ${md(t.start)} – ${md(t.end)} · ${t.stops.map(s => esc(s.c)).join(', ')}</span><span style="color:#f5a623">${'★'.repeat(t.rate || 0)}<span style="color:var(--line)">${'★'.repeat(5 - (t.rate || 0))}</span></span></div></button>`).join('') : '<p class="empty">여행 날짜가 지나면 자동으로 여기에 쌓여요.</p>'}</div></div>`;
 }
 const coverSrc = t => (t.coverMode === 'none' ? '' : t.coverPic || allPics(t)[0] || '');
@@ -323,12 +449,13 @@ function cover(t) {
 }
 function newView() {
   const f = S.nf,
-    c = f.dest && ci(f.dest);
-  return `<div class="wrap dt" style="max-width:640px"><h1 style="font-size:clamp(28px,4vw,40px);font-weight:800">새 여행 계획하기</h1><p class="mut">이름과 첫 여행지, 날짜만 정하면 대시보드가 만들어져요. 친구는 만든 뒤에 ‘공유’로 초대하세요.</p>
- <form id="newF" style="display:grid;gap:14px;margin-top:18px"><label>여행 이름<input id="nT" data-nf="t" value="${esc(f.t)}" placeholder="예: 봄 교토 벚꽃 여행" required></label>
+    c = f.dest && ci(f.dest),
+    past = !!f.past;
+  return `<div class="wrap dt" style="max-width:640px"><div class="seg nfm" role="tablist"><button type="button" class="${past ? '' : 'on'}" data-nfmode="plan">새 여행 계획하기</button><button type="button" class="${past ? 'on' : ''}" data-nfmode="past">지난 여행 기록하기</button></div><h1 style="font-size:clamp(28px,4vw,40px);font-weight:800">${past ? '지난 여행 기록하기' : '새 여행 계획하기'}</h1><p class="mut">${past ? '예전에 다녀온 여행도 사진과 이야기로 남겨 두세요. 이름과 여행지, 다녀온 날짜만 정하면 바로 여행 기록 화면이 열려요.' : '이름과 첫 여행지, 날짜만 정하면 대시보드가 만들어져요. 친구는 만든 뒤에 ‘공유’로 초대하세요.'}</p>
+ <form id="newF" style="display:grid;gap:14px;margin-top:18px"><label>여행 이름<input id="nT" data-nf="t" value="${esc(f.t)}" placeholder="${past ? '예: 2019 여름 바르셀로나' : '예: 봄 교토 벚꽃 여행'}" required></label>
  <div class="lb"><span>첫 여행지</span><button type="button" class="dest" data-pickfor="new">${ic('pin', 16)}${c ? `${esc(c.n)} <small>${esc(c.co)}</small>` : '<span class="mut" style="font-weight:500">나라와 도시를 고르세요</span>'}<span style="margin-left:auto" class="mut">${ic('srch', 16)}</span></button></div>
- <div class="lb"><span>여행 기간</span>${dbtn('new', `${mdw(f.s)} – ${mdw(f.e)}`, `${diff(f.s, f.e)}박 ${diff(f.s, f.e) + 1}일`)}</div>
- <button class="btn ac" style="min-height:48px;font-size:16px">대시보드 만들기</button></form></div>`;
+ <div class="lb"><span>${past ? '다녀온 날짜' : '여행 기간'}</span>${dbtn('new', `${past ? f.s.slice(0, 4) + '. ' : ''}${mdw(f.s)} – ${mdw(f.e)}`, `${diff(f.s, f.e)}박 ${diff(f.s, f.e) + 1}일`)}</div>
+ <button class="btn ac" style="min-height:48px;font-size:16px">${past ? '여행 기록 시작하기' : '대시보드 만들기'}</button></form></div>`;
 }
 function setView() {
   const s = D.set;
@@ -378,13 +505,13 @@ function pubBox(t) {
 
 /* ---------- 클릭 처리 (다른 화면) ----------
  * 숫자는 확인 순서예요. 작은 번호부터 차례로 확인하고, 처리했으면 NEXT가 아닌 값을 돌려줘요. */
-onClick(21, function clickViews(e, b, d, t) {
+onClick(27, function clickViews(e, b, d, t) {
   if (d.act === 'invite') return invite();
   if (d.act === 'cover') return coverModal(t);
   return NEXT;
 });
 
-onClick(29, function clickViews2(e, b, d, t) {
+onClick(35, function clickViews2(e, b, d, t) {
   if (d.act === 'deltrip') {
     const others = t.members.filter(m => m.role !== 'owner').length,
       pics = allPics(t).length,
@@ -496,7 +623,7 @@ onClick(29, function clickViews2(e, b, d, t) {
   return NEXT;
 });
 
-onClick(58, function clickViews3(e, b, d, t) {
+onClick(64, function clickViews3(e, b, d, t) {
   if (d.act === 'login') {
     const A = window.TN_AUTH;
     if (!A) return;
@@ -527,7 +654,7 @@ onClick(58, function clickViews3(e, b, d, t) {
   return NEXT;
 });
 
-onClick(64, function clickViews4(e, b, d, t) {
+onClick(70, function clickViews4(e, b, d, t) {
   if (d.act === 'sync-upload') {
     window.TN_SYNC?.askAgain();
     return;
@@ -559,7 +686,7 @@ onClick(64, function clickViews4(e, b, d, t) {
   return NEXT;
 });
 
-onClick(85, function clickViews5(e, b, d, t) {
+onClick(91, function clickViews5(e, b, d, t) {
   if (d.wz) {
     const v = WV || WB();
     return wZoomAt(v[0] + v[2] / 2, v[1] + v[3] / 2, +d.wz > 0 ? 2 : 0.5);
@@ -593,7 +720,7 @@ onClick(85, function clickViews5(e, b, d, t) {
   return NEXT;
 });
 
-onClick(92, function clickViews6(e, b, d, t) {
+onClick(98, function clickViews6(e, b, d, t) {
   if (d.cvmode) {
     if (d.cvmode === 'auto') {
       delete t.coverPic;
@@ -618,7 +745,7 @@ onClick(92, function clickViews6(e, b, d, t) {
   return NEXT;
 });
 
-onClick(102, function clickViews7(e, b, d, t) {
+onClick(108, function clickViews7(e, b, d, t) {
   if (d.accept) {
     const m = t.members.find(x => x.id === d.accept);
     m.st = 'ok';
@@ -630,7 +757,7 @@ onClick(102, function clickViews7(e, b, d, t) {
   return NEXT;
 });
 
-onClick(104, function clickViews8(e, b, d, t) {
+onClick(110, function clickViews8(e, b, d, t) {
   if (d.rmstop) {
     const ri = +d.rmstop;
     t.stops.splice(ri, 1);
@@ -683,7 +810,7 @@ onClick(104, function clickViews8(e, b, d, t) {
   return NEXT;
 });
 
-onClick(110, function clickViews9(e, b, d, t) {
+onClick(116, function clickViews9(e, b, d, t) {
   if (d.unit) {
     D.set.unit = d.unit;
     S.ks = 1;

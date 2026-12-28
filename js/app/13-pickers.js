@@ -38,7 +38,8 @@ function openCal(key, el) {
       title: TTL[id] || (id.startsWith('hci') ? '체크인 시간' : '체크아웃 시간')
     };
   } else if (key === 'trip') c = { mode: 'range', a: t.start, b: t.end, min: null };
-  else if (key === 'new') c = { mode: 'range', a: S.nf.s, b: S.nf.e, min: TODAY };
+  else if (key === 'new')
+    c = { mode: 'range', a: S.nf.s, b: S.nf.e, min: S.nf.past ? null : TODAY };
   else if (key.startsWith('hsw:')) {
     const i = +key.slice(4),
       s = t.stops[i];
@@ -635,7 +636,7 @@ onClick(4, function clickPickers(e, b, d, t) {
   return NEXT;
 });
 
-onClick(49, function clickPickers2(e, b, d, t) {
+onClick(55, function clickPickers2(e, b, d, t) {
   if (d.apfind) return apFind(d.apfind);
   if (d.apick) {
     const o = fpOf(t);
@@ -650,7 +651,7 @@ onClick(49, function clickPickers2(e, b, d, t) {
   return NEXT;
 });
 
-onClick(97, function clickPickers3(e, b, d, t) {
+onClick(103, function clickPickers3(e, b, d, t) {
   if (d.act === 'cancelpick') return clearPick();
   if (d.pickfor !== undefined) return picker(d.pickfor);
   if (d.pco !== undefined) {

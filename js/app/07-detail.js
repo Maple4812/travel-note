@@ -75,85 +75,218 @@ function detail0(t, k) {
     h += `<div class="dh"><h2>준비물</h2><span class="chip t">${n}/${t.pack.length} 완료</span><button class="btn sm ac" data-act="packsug">${ic('star', 14)}이 여행에 맞게 추천받기</button></div><div class="bar" style="margin:10px 0 6px"><i style="width:${t.pack.length ? (n / t.pack.length) * 100 : 0}%"></i></div>${t.pack.map((p, i) => `<div class="ck ${p.d ? 'd' : ''}"><input type="checkbox" id="pk${i}" data-pk="${i}" ${p.d ? 'checked' : ''}><label for="pk${i}" style="flex:1;color:var(--ink);font-size:15.5px;font-weight:400;display:block"><span>${esc(p.x)}</span></label><button type="button" class="del" data-dp="${i}" aria-label="삭제">${ic('x', 16)}</button></div>`).join('')}<form class="add" id="packF" style="grid-template-columns:minmax(0,1fr) auto"><input id="pX" placeholder="준비물 추가 (예: 상비약)" required aria-label="준비물"><button class="btn ac">추가</button></form>`;
   } else if (k === 'docs')
     h += `<div class="dh"><h2>여행 문서</h2></div><div id="docsArea"><p class="sub">불러오는 중…</p></div>`;
-  else if (k === 'review') {
-    const done = t.status === 'done';
-    if (!S.jD || S.jD < t.start || S.jD > t.end)
-      S.jD = TODAY >= t.start && TODAY <= t.end ? TODAY : done ? t.end : t.start;
-    const jk = j =>
-      j.tm === ''
-        ? -1
-        : j.tm
-          ? tm(j.tm)
-          : new Date(j.at).getHours() * 60 + new Date(j.at).getMinutes();
-    const JS = D.set.jsort || 'time',
-      JO = D.set.jold ? -1 : 1,
-      up = JS === 'up';
-    const js = (t.jr || [])
-      .slice()
-      .sort(
-        (a, b) =>
-          JO *
-          (up
-            ? (b.at || 0) - (a.at || 0)
-            : b.d.localeCompare(a.d) || jk(b) - jk(a) || (b.at || 0) - (a.at || 0))
-      );
-    let last = '',
-      tl = '';
-    const upD = j => {
-        const a = new Date(j.at || 0);
-        return `${a.getMonth() + 1}월 ${a.getDate()}일`;
-      },
-      upT = j => {
-        const a = new Date(j.at || 0);
-        return `${p2(a.getHours())}:${p2(a.getMinutes())}`;
-      };
-    js.forEach(j => {
-      const tt =
-        j.tm !== undefined
-          ? j.tm
-          : (() => {
-              const at = new Date(j.at);
-              return `${p2(at.getHours())}:${p2(at.getMinutes())}`;
-            })();
-      if (up) {
-        const g = upD(j);
-        if (g !== last) {
-          last = g;
-          tl += `<div class="jday"><b>${g}</b><span class="mut">올린 기록</span></div>`;
-        }
-        tl += `<div class="je"><time title="올린 시각">${upT(j)}</time><div><small class="jmeta">${mdw(j.d)}${tt ? ' ' + shw(tt) : ''} · ${esc(stopOn(t, j.d).c)}</small><p>${esc(j.text)}</p>`;
-      } else {
-        if (j.d !== last) {
-          last = j.d;
-          tl += `<div class="jday"><b>${mdw(j.d)}</b><span class="mut">${span(t.start, t.end).indexOf(j.d) + 1}일차 · ${esc(stopOn(t, j.d).c)}</span></div>`;
-        }
-        tl += `<div class="je">${tt ? `<time>${shw(tt)}</time>` : '<time class="nt" title="시간 없음"></time>'}<div><p>${esc(j.text)}</p>`;
-      }
-      tl += `${j.pic ? `<img src="${esc(j.pic)}" alt="기록 사진">` : ''}</div><button class="del" data-dj="${j.id}" aria-label="삭제">${ic('x', 16)}</button></div>`;
-    });
-    h += `<div class="dh"><h2>여행 기록</h2></div><p class="mut">${done ? '다녀온 여행의 순간들이에요. 더 남기고 싶은 이야기가 있으면 이어서 적어 보세요.' : '여행 계획을 보면서, 또 여행 중에 바로바로 기록해 보세요. 여행이 끝나면 여행 돌아보기에서 그대로 볼 수 있어요.'}</p>
-  <div class="twocol" style="margin-top:14px"><div><h3 style="font-size:19px;margin-bottom:8px">여행 일기</h3>
-  <form class="jform" id="jF"><textarea id="jT" placeholder="${done ? '기억에 남는 순간을 적어 보세요' : '지금 이 순간을 남겨 보세요 (예: 첫 끼는 이치란 라멘!)'}" aria-label="기록 내용"></textarea><div class="jprev" id="jPrev">${S.jPic ? `<img src="${esc(S.jPic)}" alt="첨부 사진">` : ''}</div>
-  <div class="jrow"><input type="hidden" id="jD" value="${S.jD}">${dbtn('jr', mdw(S.jD))}<input type="hidden" id="jTm" value="${S.jTm || nowT()}"><span class="jtm ${S.jNoT ? 'off' : ''}">${dbtn('tm:jTm', shw(S.jTm || nowT()), '', 'clk')}</span><label class="tog"><input type="checkbox" id="jNoT" ${S.jNoT ? 'checked' : ''}>시간 없이</label><label class="btn sm" style="cursor:pointer">${ic('img', 16)}사진<input type="file" id="jPic" accept="image/*" style="display:none"></label><span style="flex:1"></span><button class="btn ac">기록하기</button></div></form>
-  ${js.length > 1 ? `<div class="jsort"><div class="seg"><button class="${up ? '' : 'on'}" data-jsort="time">시간순</button><button class="${up ? 'on' : ''}" data-jsort="up">업로드순</button></div><div class="seg"><button class="${JO > 0 ? 'on' : ''}" data-jsort="new">최신순</button><button class="${JO > 0 ? '' : 'on'}" data-jsort="old">오래된순</button></div></div>` : ''}
-  ${tl || '<p class="empty" style="margin-top:14px">아직 기록이 없어요. 첫 기록을 남겨 보세요.</p>'}</div>
-  <div><h3 style="font-size:17px;margin:6px 0">${done ? '별점' : '지금까지의 별점'}</h3><div class="stars">${[1, 2, 3, 4, 5].map(x => `<button class="${x <= (t.rate || 0) ? 'on' : ''}" data-rate="${x}" aria-label="${x}점">★</button>`).join('')}</div>
-  <label style="margin-top:16px">한 줄 요약<textarea id="memo" style="min-height:80px" placeholder="이 여행을 한 줄로 남긴다면?">${esc(t.memo || '')}</textarea></label>
-  <div class="sec"><h3>대표 사진</h3><button class="cvmini" data-act="cover"><span class="cvp">${cover(t)}</span><span><b>${t.coverPic ? '직접 고른 사진' : t.coverMode === 'none' ? '기본 그림' : allPics(t).length ? '기록 사진에서 자동' : '기본 그림'}</b><small>눌러서 바꾸기</small></span></button></div><div class="sec"><h3>사진</h3><label class="upl">${ic('img')}사진 올리기<input type="file" id="phIn" accept="image/*" multiple></label><div class="ph">${(t.pics || []).map((p, i) => `<div><img src="${esc(p)}" alt="여행 사진 ${i + 1}"><button class="del" data-dpic="${i}" aria-label="사진 삭제">${ic('x', 14)}</button></div>`).join('')}${(
-    t.jr || []
-  )
-    .filter(j => j.pic)
-    .map(j => `<div><img src="${esc(j.pic)}" alt="일기 사진"></div>`)
-    .join('')}</div></div>
-  <div class="sec"><h3>${done ? '내 여행 공유하기' : '친구에게 공유하기'}</h3>${pubBox(t)}${link(t) ? '<div class="share"><button class="btn" data-share="link">링크 복사</button></div>' : ''}</div>
-  ${done ? `<div class="sec"><h3>다음 여행</h3><p class="mut">도시와 일정 구성을 그대로 복사해 새 계획을 만들거나, 이 여행을 다시 계획 중으로 되돌릴 수 있어요.</p><div class="share"><button class="btn ac" data-act="replan">이 여행으로 새 계획</button><button class="btn" data-act="unfinish">${ic('undo', 16)}계획 중으로 되돌리기</button></div></div>` : ''}</div></div>`;
-  }
+  else if (k === 'review') h += reviewSec(t);
   return h;
+}
+/* ---------- 여행 기록: 날짜별·시간순 타임라인 (다녀온 여행은 이 화면이 첫 화면) ---------- */
+const jrT = j =>
+  j.tm !== undefined
+    ? j.tm
+    : (() => {
+        const a = new Date(j.at);
+        return `${p2(a.getHours())}:${p2(a.getMinutes())}`;
+      })();
+const jrK = j =>
+  j.tm === '' ? -1 : j.tm ? tm(j.tm) : new Date(j.at).getHours() * 60 + new Date(j.at).getMinutes();
+const jrSorted = t => {
+  const nw = !!D.set.jnew;
+  return (t.jr || [])
+    .slice()
+    .sort(
+      (a, b) =>
+        (a.d.localeCompare(b.d) || jrK(a) - jrK(b) || (a.at || 0) - (b.at || 0)) * (nw ? -1 : 1)
+    );
+};
+const jrLink = (j, city) =>
+  j.lk && /^https:\/\/www\.google\.com\/maps\//.test(j.lk) ? j.lk : gmq(j.loc + ' ' + city);
+function reviewSec(t) {
+  const done = t.status === 'done',
+    days = span(t.start, t.end),
+    jr = t.jr || [],
+    nw = !!D.set.jnew;
+  if (!S.jD || S.jD < t.start || S.jD > t.end)
+    S.jD = TODAY >= t.start && TODAY <= t.end ? TODAY : t.start;
+  const js = jrSorted(t),
+    pics = allPics(t),
+    cities = [...new Set(t.stops.map(s => s.c))],
+    cv = coverSrc(t);
+  const hero = `<section class="rvh ${cv ? 'has' : ''}">${cv ? `<img class="rvbg" src="${esc(cv)}" alt="">` : ''}<div class="rvht"><span class="chip">${done ? '다녀온 여행' : '여행 기록'}</span><h2>${esc(t.title)}</h2><p>${t.start.slice(0, 4)}. ${md(t.start)} – ${md(t.end)} · ${nights(t)}박 ${nights(t) + 1}일 · ${cities.map(c => esc(c)).join(' → ')}</p>${t.rate ? `<div class="rvst" aria-label="별점 ${t.rate}점">${'★'.repeat(t.rate)}<i>${'★'.repeat(5 - t.rate)}</i></div>` : ''}${t.memo ? `<blockquote>${esc(t.memo)}</blockquote>` : ''}</div></section>
+ <div class="rvstats"><div><b>${nights(t) + 1}</b><span>일</span></div><div><b>${jr.length}</b><span>기록</span></div><div><b>${pics.length}</b><span>사진</span></div><div><b>${cities.length}</b><span>도시</span></div></div>`;
+  const gal = pics.length
+    ? `<div class="rvgal">${pics
+        .slice(0, 10)
+        .map(
+          (p, i) =>
+            `<button type="button" data-jbig="p${i}" aria-label="사진 크게 보기"><img src="${esc(p)}" alt="" loading="lazy"></button>`
+        )
+        .join(
+          ''
+        )}${pics.length > 10 ? `<button type="button" class="more" data-jbig="p10">+${pics.length - 10}</button>` : ''}</div>`
+    : '';
+  const jl = S.jLoc || null,
+    c0 = ci(stopOn(t, S.jD)),
+    open = S.jForm || !jr.length || !done;
+  const form = open
+    ? `<form class="jform" id="jF"><textarea id="jT" oninput="S.jText=this.value" placeholder="${done ? '기억에 남는 순간을 적어 보세요' : '지금 이 순간을 남겨 보세요 (예: 첫 끼는 이치란 라멘!)'}" aria-label="기록 내용">${esc(S.jText || '')}</textarea><div class="jprev" id="jPrev">${S.jPic ? `<img src="${esc(S.jPic)}" alt="첨부 사진">` : ''}</div>
+ <div class="lfw"><input id="jL" placeholder="어디였나요? (선택 · 장소 이름을 적으면 구글 지도 후보가 떠요)" autocomplete="off" value="${esc(jl ? jl.name : '')}" oninput="acInput(this)" onkeydown="acKey(event,this)" onblur="setTimeout(()=>acHide(this),180)" data-lat="${c0.lat}" data-lon="${c0.lon}" aria-label="장소" role="combobox" aria-autocomplete="list"><div class="lsug" role="listbox" hidden></div><div class="acp">${jl && jl.pid ? acChip(jl.addr || jl.name) : ''}</div></div>
+ <div class="jrow"><input type="hidden" id="jD" value="${S.jD}">${dbtn('jr', mdw(S.jD))}<input type="hidden" id="jTm" value="${S.jTm || nowT()}"><span class="jtm ${S.jNoT ? 'off' : ''}">${dbtn('tm:jTm', shw(S.jTm || nowT()), '', 'clk')}</span><label class="tog"><input type="checkbox" id="jNoT" ${S.jNoT ? 'checked' : ''}>시간 없이</label><label class="btn sm" style="cursor:pointer">${ic('img', 16)}사진<input type="file" id="jPic" accept="image/*" style="display:none"></label><span style="flex:1"></span>${done && jr.length ? '<button type="button" class="btn sm" data-jform="0">접기</button>' : ''}<button class="btn ac">기록하기</button></div></form>`
+    : `<button type="button" class="rvadd" data-jform="1">${ic('plus', 18)}<span><b>기록 더하기</b><small>사진·장소·이야기를 날짜와 시간에 맞춰 남겨요</small></span></button>`;
+  const byD = {};
+  js.forEach(j => (byD[j.d] = byD[j.d] || []).push(j));
+  const order = Object.keys(byD).sort((a, b) => (nw ? b.localeCompare(a) : a.localeCompare(b)));
+  const tl = order
+    .map(d => {
+      const L = byD[d],
+        i = days.indexOf(d),
+        s = stopOn(t, d),
+        evs = done ? t.ev.filter(e => e.d === d).sort((a, b) => tm(a.s) - tm(b.s)) : [];
+      return `<section class="rvday"><header><span class="rvdn">${i >= 0 ? i + 1 + '일차' : '여행 밖'}</span><b>${mdw(d)}</b><span class="mut">${esc(s.c)} · 기록 ${L.length}개</span></header>${
+        evs.length
+          ? `<div class="rvev"><small>이날 일정</small>${evs
+              .slice(0, 8)
+              .map(e => `<span>${e.s} ${esc(e.title)}</span>`)
+              .join('')}${evs.length > 8 ? `<span>외 ${evs.length - 8}개</span>` : ''}</div>`
+          : ''
+      }
+  <ol class="rvl">${L.map(j => {
+    const tt = jrT(j);
+    return `<li class="rvi"><time>${tt ? shw(tt) : ''}</time><i class="rvdot" aria-hidden="true"></i><div class="rvc">${j.pic ? `<button type="button" class="rvph" data-jbig="${esc(j.id)}" aria-label="사진 크게 보기"><img src="${esc(j.pic)}" alt="기록 사진" loading="lazy"></button>` : ''}${j.text ? `<p>${esc(j.text)}</p>` : ''}${j.loc ? `<a class="rvloc" href="${esc(jrLink(j, s.c))}" target="_blank" rel="noopener">${ic('pin', 13)}${esc(j.loc)}</a>` : ''}</div><button class="del" data-dj="${esc(j.id)}" aria-label="기록 삭제">${ic('x', 15)}</button></li>`;
+  }).join('')}</ol></section>`;
+    })
+    .join('');
+  const empty = `<div class="rvempty">${ic('pen', 26)}<b>${done ? '이 여행의 첫 기록을 남겨 보세요' : '아직 기록이 없어요'}</b><span class="mut">날짜와 시간, 사진, 장소를 함께 적으면 하루하루가 타임라인으로 정리돼요.</span></div>`;
+  const tools =
+    jr.length > 1
+      ? `<div class="rvtool"><h3>타임라인</h3><div class="seg"><button class="${nw ? '' : 'on'}" data-jord="old">첫날부터</button><button class="${nw ? 'on' : ''}" data-jord="new">마지막 날부터</button></div></div>`
+      : jr.length
+        ? '<div class="rvtool"><h3>타임라인</h3></div>'
+        : '';
+  const aside = `<aside class="rva"><div class="sec" style="margin-top:0;border-top:0;padding-top:0"><h3>${done ? '별점' : '지금까지의 별점'}</h3><div class="stars">${[1, 2, 3, 4, 5].map(x => `<button class="${x <= (t.rate || 0) ? 'on' : ''}" data-rate="${x}" aria-label="${x}점">★</button>`).join('')}</div>
+  <label style="margin-top:14px">한 줄 요약<textarea id="memo" style="min-height:80px" placeholder="이 여행을 한 줄로 남긴다면?">${esc(t.memo || '')}</textarea></label></div>
+  <div class="sec"><h3>대표 사진</h3><button class="cvmini" data-act="cover"><span class="cvp">${cover(t)}</span><span><b>${t.coverPic ? '직접 고른 사진' : t.coverMode === 'none' ? '기본 그림' : pics.length ? '기록 사진에서 자동' : '기본 그림'}</b><small>눌러서 바꾸기</small></span></button></div>
+  <div class="sec"><h3>사진 더 올리기</h3><p class="mut" style="font-size:13.5px;margin:0 0 8px">기록과 따로 사진만 모아 둘 수 있어요.</p><label class="upl">${ic('img')}사진 올리기<input type="file" id="phIn" accept="image/*" multiple></label>${(t.pics || []).length ? `<div class="ph">${(t.pics || []).map((p, i) => `<div><img src="${esc(p)}" alt="여행 사진 ${i + 1}"><button class="del" data-dpic="${i}" aria-label="사진 삭제">${ic('x', 14)}</button></div>`).join('')}</div>` : ''}</div>
+  <div class="sec"><h3>${done ? '내 여행 공유하기' : '친구에게 공유하기'}</h3>${pubBox(t)}${link(t) ? '<div class="share"><button class="btn" data-share="link">링크 복사</button></div>' : ''}</div>
+  ${done ? `<div class="sec"><h3>다음 여행</h3><p class="mut">도시와 일정 구성을 그대로 복사해 새 계획을 만들거나, 이 여행을 다시 계획 중으로 되돌릴 수 있어요.</p><div class="share"><button class="btn ac" data-act="replan">이 여행으로 새 계획</button><button class="btn" data-act="unfinish">${ic('undo', 16)}계획 중으로 되돌리기</button></div></div>` : ''}</aside>`;
+  return `<div class="rvw"><div class="rvm">${hero}${gal}${form}${tools}${tl || empty}</div>${aside}</div>`;
+}
+/* 사진 크게 보기: 기록 사진(id) 또는 전체 사진 목록 번호(p0, p1…) */
+function jrBig(t, key) {
+  const pics = allPics(t);
+  let i = key[0] === 'p' && /^p\d+$/.test(key) ? +key.slice(1) : -1,
+    j = null;
+  if (i < 0) {
+    j = (t.jr || []).find(x => x.id === key);
+    if (!j) return;
+    i = pics.indexOf(j.pic);
+  }
+  const p = pics[i];
+  if (!p) return;
+  j = j || (t.jr || []).find(x => x.pic === p);
+  const cap = j
+    ? `<p class="rvcap"><b>${mdw(j.d)}${jrT(j) ? ' ' + shw(jrT(j)) : ''}</b>${j.text ? ' · ' + esc(j.text) : ''}${j.loc ? ` · ${ic('pin', 12)}${esc(j.loc)}` : ''}</p>`
+    : '';
+  modal(
+    `<div class="rvlb"><img src="${esc(p)}" alt="">${cap}<div class="mf">${pics.length > 1 ? `<button class="btn" data-jbig="p${(i - 1 + pics.length) % pics.length}" aria-label="이전 사진">‹ 이전</button><span class="mut">${i + 1} / ${pics.length}</span><button class="btn" data-jbig="p${(i + 1) % pics.length}" aria-label="다음 사진">다음 ›</button>` : ''}<span class="sp"></span><button class="btn ac" data-act="close">닫기</button></div></div>`
+  );
+  $('#md')?.classList.add('wide');
+}
+/* 장소 칸 공통: 장소 이름을 적으면 구글 지도 후보를 띄워 고르게 해요 (input에 data-lat·data-lon으로 근처를 알려 줘요) */
+const AC = { list: [], sel: -1, t: 0, tok: null, inp: null };
+const acChip = nm =>
+  `<span class="lchip">${ic('pin', 13)}<span>구글 지도 위치로 정해졌어요${nm ? ` · ${esc(nm)}` : ''}</span></span>`;
+const acBox = inp => inp && inp.closest('.lfw');
+function acHide(inp) {
+  const b = acBox(inp)?.querySelector('.lsug');
+  if (b) b.hidden = true;
+  AC.sel = -1;
+}
+function acInput(inp) {
+  const w = acBox(inp);
+  w.querySelector('.acp').innerHTML = '';
+  if (inp.id === 'jL') S.jLoc = inp.value.trim() ? { name: inp.value.trim() } : null;
+  clearTimeout(AC.t);
+  const q = inp.value.trim();
+  if (q.length < 2 || isU(q) || !(window.TN_CONFIG && TN_CONFIG.mapsKey)) return acHide(inp);
+  AC.t = setTimeout(() => acFetch(inp, q), 320);
+}
+async function acFetch(inp, q) {
+  try {
+    await gmpLoad();
+    const P = await google.maps.importLibrary('places');
+    AC.tok ??= new P.AutocompleteSessionToken();
+    const lat = +inp.dataset.lat,
+      lon = +inp.dataset.lon,
+      o = { input: q, sessionToken: AC.tok, language: 'ko' };
+    if (isFinite(lat) && isFinite(lon) && (lat || lon))
+      o.locationBias = { center: { lat, lng: lon }, radius: 30000 };
+    const { suggestions } = await P.AutocompleteSuggestion.fetchAutocompleteSuggestions(o);
+    if (!inp.isConnected || inp.value.trim() !== q) return;
+    AC.inp = inp;
+    AC.list = suggestions
+      .map(s => s.placePrediction)
+      .filter(Boolean)
+      .slice(0, 6);
+    AC.sel = -1;
+    acShow(inp);
+  } catch (e) {
+    acHide(inp);
+  }
+}
+function acShow(inp) {
+  const b = acBox(inp)?.querySelector('.lsug');
+  if (!b) return;
+  if (!AC.list.length) return acHide(inp);
+  b.innerHTML =
+    AC.list
+      .map(
+        (p, i) =>
+          `<button type="button" role="option" class="lso ${i === AC.sel ? 'on' : ''}" data-acpick="${i}" aria-selected="${i === AC.sel}">${ic('pin', 14)}<span><b>${esc(p.mainText?.text || p.text?.text || '')}</b><small>${esc(p.secondaryText?.text || '')}</small></span></button>`
+      )
+      .join('') + '<div class="lsft">Google 지도 제공</div>';
+  b.hidden = false;
+}
+function acKey(e, inp) {
+  const b = acBox(inp)?.querySelector('.lsug');
+  if (!b || b.hidden) return;
+  const n = AC.list.length;
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault();
+    AC.sel = (AC.sel + (e.key === 'ArrowDown' ? 1 : -1) + n) % n;
+    acShow(inp);
+  } else if (e.key === 'Enter' && AC.sel >= 0) {
+    e.preventDefault();
+    acPick(AC.sel);
+  } else if (e.key === 'Escape') {
+    e.preventDefault();
+    e.stopPropagation();
+    acHide(inp);
+  }
+}
+async function acPick(i) {
+  const inp = AC.inp,
+    p = AC.list[i];
+  if (!inp || !p) return;
+  acHide(inp);
+  try {
+    const pl = p.toPlace();
+    await pl.fetchFields({ fields: ['displayName', 'formattedAddress', 'location'] });
+    const name = pl.displayName || p.mainText?.text || '',
+      ll = [pl.location.lat(), pl.location.lng()];
+    inp.value = name;
+    const db = geoDB();
+    db['pid:' + pl.id] = { ll, at: Date.now(), s: 'g' };
+    geoSave();
+    AC.tok = null;
+    acBox(inp).querySelector('.acp').innerHTML = acChip(pl.formattedAddress || name);
+    if (inp.id === 'jL') S.jLoc = { name, pid: pl.id, addr: pl.formattedAddress || '' };
+  } catch (e) {
+    toast('장소 정보를 불러오지 못했어요');
+  }
 }
 
 /* ---------- 클릭 처리 (섹션 화면) ----------
  * 숫자는 확인 순서예요. 작은 번호부터 차례로 확인하고, 처리했으면 NEXT가 아닌 값을 돌려줘요. */
-onClick(69, function clickDetail(e, b, d, t) {
+onClick(75, function clickDetail(e, b, d, t) {
   if (d.jsort) {
     if (d.jsort === 'new' || d.jsort === 'old') D.set.jold = d.jsort === 'old';
     else D.set.jsort = d.jsort;
@@ -163,7 +296,7 @@ onClick(69, function clickDetail(e, b, d, t) {
   return NEXT;
 });
 
-onClick(107, function clickDetail2(e, b, d, t) {
+onClick(113, function clickDetail2(e, b, d, t) {
   if (d.dj) {
     if (!d.ok)
       return modal(

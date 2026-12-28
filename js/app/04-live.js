@@ -270,33 +270,26 @@ function liveRender() {
     isBusy() ? 1500 : 60
   );
 }
+/* 예보가 없는 먼 날짜는 도시의 그달 평년 기온으로 보여 줘요(무작위 값 없음). 아이콘 대신 '평년' 표시를 쓰고, 비 올 확률은 그달 평균이에요 */
 function wx(st, d) {
   const L = wxLive(st, d);
   if (L) return { hi: L.hi, lo: L.lo, k: L.k, mm: L.mm, src: 'f' };
   const c = ci(st),
-    m = pd(d).getMonth(),
-    r = rng(st.c + d);
-  const hi = Math.round(c.hi[m] + (r() - 0.5) * 4);
-  const lo = hi - Math.round(5 + r() * 4);
-  const x = r(),
-    p = c.wet[m];
-  const k = x < p * 0.6 ? 'rain' : x < p + 0.15 ? 'cloud' : 'sun';
-  return {
-    hi,
-    lo,
-    k,
-    pop: Math.round(k === 'rain' ? 55 + r() * 35 : k === 'cloud' ? 20 + r() * 25 : r() * 12),
-    src: 'e'
-  };
+    m = pd(d).getMonth();
+  const hi = Math.round(c.hi[m]),
+    lo = hi - 7;
+  return { hi, lo, k: 'avg', pop: Math.round((c.wet[m] || 0) * 100), src: 'e' };
 }
 const deg = v => (D.set.unit === 'F' ? Math.round((v * 9) / 5 + 32) + '°' : v + '°');
 const ico = k =>
-  k === 'snow'
-    ? '<svg width="24" height="24" viewBox="0 0 24 24"><path d="M7 15a4 4 0 0 1 0-8 5 5 0 0 1 9.6-1.2A3.6 3.6 0 0 1 17.5 15z" fill="#a9b1bd"/><g fill="#7fb6e6"><circle cx="8" cy="19" r="1.3"/><circle cx="12" cy="21" r="1.3"/><circle cx="16" cy="19" r="1.3"/></g></svg>'
-    : k === 'sun'
-      ? '<svg width="24" height="24" viewBox="0 0 24 24"><circle cx="12" cy="12" r="5" fill="#f5a623"/><g stroke="#f5a623" stroke-width="2" stroke-linecap="round"><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.4 1.4M17.6 17.6 19 19M5 19l1.4-1.4M17.6 6.4 19 5"/></g></svg>'
-      : `<svg width="24" height="24" viewBox="0 0 24 24"><path d="M7 17a4 4 0 0 1 0-8 5 5 0 0 1 9.6-1.2A3.6 3.6 0 0 1 17.5 17z" fill="#a9b1bd"/>${k === 'rain' ? '<g stroke="#3b8fd9" stroke-width="2" stroke-linecap="round"><path d="M9 19l-1 3M13 19l-1 3M17 19l-1 3"/></g>' : ''}</svg>`;
-const WXN = { sun: '맑음', cloud: '구름', rain: '비', snow: '눈' };
+  k === 'avg'
+    ? '<span class="wavg" title="예보 전이라 평년 기온이에요">평년</span>'
+    : k === 'snow'
+      ? '<svg width="24" height="24" viewBox="0 0 24 24"><path d="M7 15a4 4 0 0 1 0-8 5 5 0 0 1 9.6-1.2A3.6 3.6 0 0 1 17.5 15z" fill="#a9b1bd"/><g fill="#7fb6e6"><circle cx="8" cy="19" r="1.3"/><circle cx="12" cy="21" r="1.3"/><circle cx="16" cy="19" r="1.3"/></g></svg>'
+      : k === 'sun'
+        ? '<svg width="24" height="24" viewBox="0 0 24 24"><circle cx="12" cy="12" r="5" fill="#f5a623"/><g stroke="#f5a623" stroke-width="2" stroke-linecap="round"><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.4 1.4M17.6 17.6 19 19M5 19l1.4-1.4M17.6 6.4 19 5"/></g></svg>'
+        : `<svg width="24" height="24" viewBox="0 0 24 24"><path d="M7 17a4 4 0 0 1 0-8 5 5 0 0 1 9.6-1.2A3.6 3.6 0 0 1 17.5 17z" fill="#a9b1bd"/>${k === 'rain' ? '<g stroke="#3b8fd9" stroke-width="2" stroke-linecap="round"><path d="M9 19l-1 3M13 19l-1 3M17 19l-1 3"/></g>' : ''}</svg>`;
+const WXN = { sun: '맑음', cloud: '구름', rain: '비', snow: '눈', avg: '평년' };
 const WXS = { f: '예보', e: '평년' };
 const FXR_RANGE = [
   ...(LIVE ? [] : [['1d', '1일', 48, 30]]),
@@ -424,7 +417,7 @@ document.addEventListener('pointermove', e => {
 
 /* ---------- 클릭 처리 (실제 환율·날씨) ----------
  * 숫자는 확인 순서예요. 작은 번호부터 차례로 확인하고, 처리했으면 NEXT가 아닌 값을 돌려줘요. */
-onClick(64, function clickLive(e, b, d, t) {
+onClick(65, function clickLive(e, b, d, t) {
   if (d.fxc) {
     S.fxc = d.fxc;
     S.ks = 1;

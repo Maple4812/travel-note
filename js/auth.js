@@ -54,6 +54,26 @@
           if (r.error) throw r.error;
         });
     },
+    // 내 프로필 이름 (다른 사람에게 보이는 이름). 설정에서 고치면 여기에 저장돼요
+    myName() {
+      if (!A.user) return Promise.resolve('');
+      return sb
+        .from('profiles')
+        .select('name')
+        .eq('id', A.user.id)
+        .maybeSingle()
+        .then(r => (r.error || !r.data ? '' : r.data.name || ''));
+    },
+    setName(name) {
+      if (!A.user) return Promise.resolve();
+      return sb
+        .from('profiles')
+        .update({ name: String(name || '').trim().slice(0, 60) })
+        .eq('id', A.user.id)
+        .then(r => {
+          if (r.error) throw r.error;
+        });
+    },
     signOut() {
       return sb.auth.signOut().then(r => {
         if (r.error) throw r.error;

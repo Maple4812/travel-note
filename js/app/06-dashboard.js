@@ -311,7 +311,7 @@ function tripView() {
  <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><div class="avs">${t.members.map(m => avatar(t, m)).join('')}</div>${plan ? `<button class="btn" data-act="invite">${ic('user', 16)}공유</button>` : `<button class="btn" data-act="unfinish">${ic('undo', 16)}계획 중으로 되돌리기</button><button class="btn" data-act="replan">이 여행으로 새 계획</button>`}<button class="btn" data-act="cover" title="대표 사진">${ic('img', 16)}<span class="hide-s">대표 사진</span></button><button class="btn dg" data-act="deltrip" aria-label="여행 삭제" title="여행 삭제">${ic('trash', 16)}<span class="hide-s">삭제</span></button></div></div>${glance(t)}</section>
  <div class="wrap">${plan ? nowPanel(t) : ''}${t.auto && !plan ? `<div class="banner"><span>여행 날짜가 지나서 여행 돌아보기로 옮겼어요. 별점과 메모를 남겨 보세요.</span><button class="btn sm" data-act="unfinish">계획 중으로 되돌리기</button></div>` : ''}<div class="layb ${S.lay ? 'on' : ''}">${S.lay ? `<span>${ic('star', 15)}카드를 끌어서 순서를 바꾸세요. 편집하는 동안은 카드 크기를 같게 보여 드려요. 모든 여행에 똑같이 적용돼요.</span><span class="sp"></span><button class="btn sm" data-lay="reset">기본 배치로</button><button class="btn sm ac" data-lay="off">완료</button>` : `<button class="btn sm ghost" data-lay="on">${ic('gear', 15)}배치 바꾸기</button><span class="sp"></span><button type="button" class="sq slq" data-act="qs" title="빠른 검색 (Ctrl+K)">${ic('srch', 15)}<span>찾기</span><kbd>${/Mac|iP/.test(navigator.platform) ? '⌘' : 'Ctrl'} K</kbd></button>`}</div>${dashGrid(t)}${
    plan
-     ? `<p class="note">${LIVE ? '날씨·환율은 실제 데이터예요. 항공권·숙소는 예약 사이트로 연결해 주고, 예약한 내용은 직접 기록해 두면 돼요.' : '항공권·숙소·날씨·환율은 시제품용 예시 데이터예요.'} 날짜가 지나면 자동으로 여행 돌아보기로 옮겨져요. <button class="btn sm" data-act="finish" style="margin-left:8px">지금 여행 완료로 표시</button>${(() => {
+     ? `<p class="note">${LIVE ? '' : '항공권·숙소·날씨·환율은 시제품용 예시 데이터예요. '}날짜가 지나면 자동으로 여행 돌아보기로 옮겨져요. <button class="btn sm" data-act="finish" style="margin-left:8px">지금 여행 완료로 표시</button>${(() => {
          const n = nowInfo(t);
          return n.d < t.start || n.d > t.end
            ? ` <button class="btn sm" data-act="simon" style="margin-left:4px">여행 중 화면 미리 보기</button>`
@@ -410,7 +410,7 @@ function xfers(t) {
 
 /* ---------- 클릭 처리 (여행 대시보드) ----------
  * 숫자는 확인 순서예요. 작은 번호부터 차례로 확인하고, 처리했으면 NEXT가 아닌 값을 돌려줘요. */
-onClick(24, function clickDashboard(e, b, d, t) {
+onClick(25, function clickDashboard(e, b, d, t) {
   if (d.act === 'simon') {
     S.sim = { d: t.start, m: 630 };
     S.ks = 0;
@@ -437,7 +437,7 @@ onClick(24, function clickDashboard(e, b, d, t) {
   return NEXT;
 });
 
-onClick(41, function clickDashboard2(e, b, d, t) {
+onClick(42, function clickDashboard2(e, b, d, t) {
   if (S.lay && b.closest('#cgrid .card')) return;
   if (d.fav || d.fold) {
     const key = d.fav ? 'cardFav' : 'cardFold',
@@ -463,7 +463,7 @@ onClick(41, function clickDashboard2(e, b, d, t) {
   return NEXT;
 });
 
-onClick(44, function clickDashboard3(e, b, d, t) {
+onClick(45, function clickDashboard3(e, b, d, t) {
   if (d.calday) {
     setSec('sched');
     S.focus = d.calday;
@@ -473,12 +473,12 @@ onClick(44, function clickDashboard3(e, b, d, t) {
   return NEXT;
 });
 
-onClick(63, function clickDashboard4(e, b, d, t) {
+onClick(64, function clickDashboard4(e, b, d, t) {
   if (d.route) return routeModal(t, d.route);
   return NEXT;
 });
 
-onClick(67, function clickDashboard5(e, b, d, t) {
+onClick(68, function clickDashboard5(e, b, d, t) {
   if (d.lay) {
     if (d.lay === 'on') {
       S.lay = true;

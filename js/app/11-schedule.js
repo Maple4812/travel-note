@@ -320,6 +320,41 @@ function ecSec(t, o, x) {
   ${multi ? `<div class="lb" id="ecPw" hidden><span id="ecPl">누구의 비용인가요?</span>${sel}</div><div class="lb" id="ecSw"><span id="ecSl">누가 타나요? (각자 냄)</span><div class="ecps">${ppl}</div></div>` : ''}
   <p class="note" id="ecN" style="margin:0"></p></div>`;
 }
+/* 경비 직접 추가: 개인(결제한 사람 혼자 쓴 돈) / N빵(결제한 사람이 고른 사람들에게서 나눠 받음) */
+function expMode() {
+  const f = $('#expF');
+  if (!f || !f.querySelector('[name=emode]')) return;
+  const md = (f.querySelector('[name=emode]:checked') || {}).value || 'split';
+  S.emode = md;
+  const p = $('#eP')?.value,
+    w = $('#eSpW');
+  $('#eMdN').textContent =
+    md === 'mine'
+      ? '결제한 사람 혼자 쓴 돈이에요. 정산하지 않아요.'
+      : '결제한 사람이 아래 사람들에게서 나눠 받아요.';
+  w.hidden = md !== 'split';
+  f.querySelectorAll('[data-spm]').forEach(l => {
+    const cb = l.querySelector('input'),
+      me = l.dataset.spm === p;
+    if (me) {
+      if (!l.hidden) {
+        l.hidden = true;
+        l.dataset.auto = '1';
+        cb.checked = false;
+      }
+    } else if (l.hidden) {
+      l.hidden = false;
+      if (l.dataset.auto) {
+        cb.checked = true;
+        delete l.dataset.auto;
+      }
+    }
+  });
+  const n = [...f.querySelectorAll('[name=sp]:checked')].filter(x => x.value !== p).length;
+  $('#eSpN').textContent = n
+    ? `결제한 사람까지 ${n + 1}명이 똑같이 나눠요`
+    : '정산받을 사람을 한 명 이상 골라 주세요';
+}
 function ecVal() {
   const f = $('#evF');
   if (!f || !$('#eCo')) return null;

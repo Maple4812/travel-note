@@ -338,14 +338,22 @@ document.addEventListener('submit', e => {
     const a = parseFloat($('#eA').value.replace(/,/g, ''));
     if (!(a > 0)) return toast('금액을 숫자로 입력하세요');
     const solo = okM(t).length < 2;
-    const sp = solo ? ['me'] : [...f.querySelectorAll('[name=sp]:checked')].map(x => x.value);
-    if (!sp.length) return toast('나눌 사람을 한 명 이상 고르세요');
+    const md = solo ? 'mine' : (f.querySelector('[name=emode]:checked') || {}).value || 'split',
+      payer = solo ? 'me' : $('#eP').value;
+    let sp = [payer];
+    if (md === 'split') {
+      const o = [...f.querySelectorAll('[name=sp]:checked')]
+        .map(x => x.value)
+        .filter(id => id !== payer);
+      if (!o.length) return toast('정산받을 사람을 한 명 이상 고르세요');
+      sp = [payer, ...o];
+    }
     t.exp.push({
       id: uid(),
       x: $('#eX').value.trim(),
       a,
       cur: $('#eCu').value,
-      payer: solo ? 'me' : $('#eP').value,
+      payer,
       split: sp,
       cat: $('#eK').value,
       d: $('#eDt').value,

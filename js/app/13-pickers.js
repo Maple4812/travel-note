@@ -533,6 +533,7 @@ function choose(co, c) {
       s = t.stops[i];
     s.co = co;
     s.c = c;
+    delete s._ph;
     if (t.hbook)
       Object.keys(t.hbook).forEach(k => {
         if (k === String(i) || k.startsWith(i + '_')) delete t.hbook[k];

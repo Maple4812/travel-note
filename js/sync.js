@@ -48,6 +48,7 @@
   // (탭마다 서버와 따로 맞추면 같은 기록(META)을 나눠 쓰다가 서로의 변경을 '내가 고친 것'으로 착각해 끝없이 다시 저장했어요)
   let leader = !(navigator.locks && navigator.locks.request);
   let paused = false; // 같은 저장이 계속 반복되면 멈춰요 (안전장치)
+  let hold = 0; // 휴지통에서 되돌리는 동안 저장을 잠깐 멈춰요
   let loopHits = [];
 
   const sb = () => window.TN_AUTH && window.TN_AUTH.client;
@@ -866,17 +867,32 @@
     }
   }
   // 이 기기에서 더 이상 안 쓰는 사진 파일 지우기 (이 기기가 알고 있는 파일만)
+  // 지운 기록은 휴지통에서 되돌릴 수 있으니, 안 쓰게 된 지 31일이 지난 파일만 지워요.
+  const PIC_WAIT = 31 * 864e5;
   async function cleanPics(t, m) {
     const ph = m[uid + ':ph'],
-      used = new Set(Object.keys(tripPics(t)));
-    const gone = (ph[t.sid] || []).filter(n => !used.has(n));
-    if (!gone.length) return;
-    const r = await sb()
-      .storage.from(BUCKET)
-      .remove(gone.map(n => `${t.sid}/${n}`));
-    if (r.error) throw r.error;
-    ph[t.sid] = (ph[t.sid] || []).filter(n => used.has(n));
-    saveMeta(m);
+      gw = (m[uid + ':gw'] = m[uid + ':gw'] || {}), // { '여행sid/파일': 안 쓰게 된 시각 }
+      used = new Set(Object.keys(tripPics(t))),
+      now = Date.now();
+    let dirty = false;
+    const ready = [];
+    (ph[t.sid] || []).forEach(n => {
+      const key = t.sid + '/' + n;
+      if (used.has(n)) {
+        if (gw[key]) delete gw[key], (dirty = true);
+      } else if (!gw[key]) (gw[key] = now), (dirty = true);
+      else if (now - gw[key] > PIC_WAIT) ready.push(n);
+    });
+    if (ready.length) {
+      const r = await sb()
+        .storage.from(BUCKET)
+        .remove(ready.map(n => `${t.sid}/${n}`));
+      if (r.error) throw r.error;
+      ph[t.sid] = (ph[t.sid] || []).filter(n => !ready.includes(n));
+      ready.forEach(n => delete gw[t.sid + '/' + n]);
+      dirty = true;
+    }
+    if (dirty) saveMeta(m);
   }
 
   // 여행의 목록 하나를 통째로 바꾸기: 새 줄을 먼저 넣고, 새로 넣은 줄이 아닌 것만 지워요.
@@ -1113,14 +1129,7 @@
     for (const sid of Object.keys(k)) {
       if (stopped || !uid) return;
       if (alive.has(sid)) continue;
-      // 사진 파일부터 지워요 (표를 지워도 파일은 남기 때문이에요). 실패해도 여행 삭제는 계속해요.
-      try {
-        const ls = await sb().storage.from(BUCKET).list(sid, { limit: 1000 });
-        if (!ls.error && ls.data && ls.data.length)
-          await sb()
-            .storage.from(BUCKET)
-            .remove(ls.data.map(f => `${sid}/${f.name}`));
-      } catch (e) {}
+      // 사진 파일은 지우지 않아요: 여행은 휴지통에 30일 보관되고, 그 뒤에 정리할 때 지워요 (purgeTrash)
       const del = await sb().from('trips').delete().eq('id', sid).select('id');
       if (del.error) throw del.error;
       if (!del.data || !del.data.length) {
@@ -1151,7 +1160,7 @@
   }
   let current = null; // 지금 돌고 있는 저장/불러오기
   function run(withPull, onlyIds) {
-    if (stopped || paused || !leader || !uid || !sb() || !app()) return Promise.resolve(false);
+    if (stopped || paused || hold || !leader || !uid || !sb() || !app()) return Promise.resolve(false);
     if (running) {
       again = true;
       return Promise.resolve(false);
@@ -1600,6 +1609,36 @@
     }, RT_DELAY);
   }
 
+  // 여행 사진 폴더 통째로 지우기 (지운 여행을 휴지통에서 완전히 지울 때)
+  async function removeFolder(sid) {
+    try {
+      const ls = await sb().storage.from(BUCKET).list(sid, { limit: 1000 });
+      if (!ls.error && ls.data && ls.data.length)
+        await sb()
+          .storage.from(BUCKET)
+          .remove(ls.data.map(f => `${sid}/${f.name}`));
+    } catch (e) {}
+  }
+  // 30일 지난 휴지통 정리 (하루에 한 번, 대표 탭만): 지운 여행의 사진 파일을 지우고 휴지통에서 빼요
+  async function purgeTrash() {
+    const key = 'tripnote-trash-purge:' + uid;
+    try {
+      if (Date.now() - (+localStorage.getItem(key) || 0) < 864e5) return;
+      localStorage.setItem(key, String(Date.now()));
+    } catch (e) {}
+    const r = await sb().rpc('trash_expired');
+    if (r.error || !Array.isArray(r.data)) return;
+    for (const x of r.data) {
+      if (x.kind === 'trip') await removeFolder(x.trip_id);
+      else if (x.photo_path) {
+        try {
+          await sb().storage.from(BUCKET).remove([`${x.trip_id}/${x.photo_path}`]);
+        } catch (e) {}
+      }
+      await sb().rpc('delete_trash', { p_id: x.id });
+    }
+  }
+
   window.TN_SYNC = {
     invites: [],
     // 로그아웃 전에 불러요: 저장·실시간을 멈추고, 돌고 있던 저장이 끝날 때까지 기다려요
@@ -1639,7 +1678,8 @@
       const me = uid;
       const own = await sb().from('trips').select('id').eq('owner_id', me);
       if (own.error) throw new Error('여행 목록을 불러오지 못했어요');
-      for (const r of own.data || []) {
+      const gone = await sb().from('trash').select('trip_id').eq('kind', 'trip');
+      for (const r of [...(own.data || []), ...((gone.data || []).map(x => ({ id: x.trip_id })))]) {
         try {
           const ls = await sb().storage.from(BUCKET).list(r.id, { limit: 1000 });
           if (!ls.error && ls.data && ls.data.length)
@@ -1662,6 +1702,59 @@
       try {
         await sb().auth.signOut({ scope: 'local' });
       } catch (e) {}
+    },
+    // ---------- 휴지통 ----------
+    // 지우기 알림의 '되돌리기': 서버에서 이미 지웠으면 서버 휴지통에서 되돌리고 다시 불러와요.
+    // 아직 서버에 지우기를 보내기 전이면 이 기기 데이터에만 다시 넣으면 돼요(putBack).
+    async undo(kind, t, obj, putBack) {
+      if (!uid) throw new Error('로그인이 필요해요');
+      hold++;
+      try {
+        while (running && current) {
+          try {
+            await current;
+          } catch (e) {}
+        }
+        const sid = kind === 'trip' ? t.sid : obj.sid;
+        const r = await sb().rpc('restore_deleted', { p_kind: kind, p_item: sid });
+        if (r.error) throw new Error(r.error.message || '되돌리지 못했어요');
+        if (r.data) {
+          hold--;
+          await full();
+          return 'server';
+        }
+        const m = known(),
+          meta = { trip: m[uid], event: m[uid + ':ev'], expense: m[uid + ':exp'], journal: m[uid + ':jr'] }[kind];
+        if (!meta || !meta[sid])
+          throw new Error(kind === 'trip' ? '내가 만든 여행이 아니라서 되돌릴 수 없어요. 다시 초대받아야 해요' : '휴지통에서 찾지 못했어요');
+        putBack();
+        return 'local';
+      } finally {
+        if (hold) hold--;
+        schedule();
+      }
+    },
+    async trashList() {
+      if (!uid) return [];
+      const r = await sb()
+        .from('trash')
+        .select('id,kind,item_id,trip_id,trip_title,title,deleted_by,deleted_at')
+        .order('deleted_at', { ascending: false });
+      if (r.error) throw new Error(r.error.message || '휴지통을 불러오지 못했어요');
+      return r.data || [];
+    },
+    async trashRestore(id) {
+      const r = await sb().rpc('restore_trash', { p_id: id });
+      if (r.error) throw new Error(r.error.message || '되돌리지 못했어요');
+      await full();
+      return r.data;
+    },
+    async trashDelete(id) {
+      const r = await sb().from('trash').select('id,kind,trip_id').eq('id', id);
+      const row = r.data && r.data[0];
+      if (row && row.kind === 'trip') await removeFolder(row.trip_id);
+      const d = await sb().rpc('delete_trash', { p_id: id });
+      if (d.error) throw new Error(d.error.message || '지우지 못했어요');
     },
     // 공개 링크 켜기/끄기 (여행을 만든 사람만). 성공하면 새 토큰(끄면 '')을 돌려줘요
     async setPublic(t, on) {
@@ -1711,7 +1804,8 @@
         startRealtime();
       })
       .then(doJoin)
-      .then(() => checkInvites(false));
+      .then(() => checkInvites(false))
+      .then(() => purgeTrash().catch(() => {}));
   }
 
   // ---------- 탭 여러 개 ----------

@@ -24,6 +24,190 @@ function syncExp(t, key, title, price, cat) {
       });
   } else if (e) t.exp = t.exp.filter(x => x !== e);
 }
+/* 휴지통: 지운 여행·일정·경비·기록은 30일 동안 되돌릴 수 있어요.
+   계정에 올라간 것(sid 있음)은 서버가 지울 때 보관하고(서버 휴지통), 이 기기에만 있던 것은 이 기기 휴지통에 넣어요. */
+const TRK = 'tripnote-trash',
+  TRDAYS = 30,
+  TRKIND = { trip: '여행', event: '일정', expense: '경비', journal: '기록' };
+function trLoad() {
+  try {
+    const a = JSON.parse(localStorage.getItem(TRK) || '[]'),
+      lim = Date.now() - TRDAYS * 864e5;
+    return Array.isArray(a) ? a.filter(x => x && x.at > lim) : [];
+  } catch (e) {
+    return [];
+  }
+}
+function trSave(a) {
+  try {
+    localStorage.setItem(TRK, JSON.stringify(a));
+  } catch (e) {
+    toast('이 기기 휴지통에 넣지 못했어요 (저장 공간 부족)');
+  }
+}
+const onServer = (k, t, o) =>
+  !!(window.TN_SYNC && TN_SYNC.undo && S.user && (k === 'trip' ? t.sid : o && o.sid));
+function trashPut(k, t, o, extra) {
+  if (onServer(k, t, o)) return null;
+  const a = trLoad(),
+    id = uid();
+  a.unshift({
+    id,
+    kind: k,
+    tripId: t.id,
+    tripTitle: t.title || '',
+    title:
+      k === 'trip'
+        ? t.title
+        : k === 'journal'
+          ? (o.text || '').slice(0, 60) || o.d || ''
+          : o.title || o.x || '',
+    obj: JSON.parse(JSON.stringify(o)),
+    extra: extra ? JSON.parse(JSON.stringify(extra)) : null,
+    at: Date.now()
+  });
+  trSave(a.slice(0, 200));
+  return id;
+}
+function trTake(id) {
+  const a = trLoad(),
+    i = a.findIndex(x => x.id === id);
+  if (i < 0) return null;
+  const x = a.splice(i, 1)[0];
+  trSave(a);
+  return x;
+}
+/* 지우기 알림의 '되돌리기'. putBack: 이 기기 데이터에 다시 넣기 (서버에서 이미 지웠으면 서버 휴지통에서 되돌리고 다시 불러와요) */
+function undoDel(k, t, o, putBack, lid, after) {
+  const done = () => {
+    render();
+    toast('되돌렸어요');
+    after && after();
+  };
+  if (onServer(k, t, o)) {
+    TN_SYNC.undo(k, t, o, putBack)
+      .then(done)
+      .catch(e => toast('되돌리지 못했어요: ' + (e.message || e)));
+    return;
+  }
+  if (lid) trTake(lid);
+  putBack();
+  done();
+}
+function trPutLocal(x) {
+  const t = x.kind === 'trip' ? null : D.trips.find(y => y.id === x.tripId);
+  if (x.kind !== 'trip' && !t) {
+    toast('여행이 지워져 있어요. 여행을 먼저 되돌려 주세요');
+    return false;
+  }
+  if (x.kind === 'trip') {
+    if (!D.trips.some(y => y.id === x.obj.id)) D.trips.unshift(x.obj);
+  } else if (x.kind === 'event') {
+    t.ev.push(x.obj);
+    if (x.extra) t.exp.push(x.extra);
+  } else if (x.kind === 'expense') t.exp.push(x.obj);
+  else (t.jr = t.jr || []).push(x.obj);
+  return true;
+}
+function trWho(r) {
+  if (S.user && r.deleted_by === S.user.id) return '나';
+  const t = D.trips.find(x => x.sid === r.trip_id),
+    m = t && t.members.find(m => m.uid && m.uid === r.deleted_by);
+  return m ? mName(t, m.id) : '함께하는 사람';
+}
+function openTrash() {
+  modal(
+    `<h3>최근 지운 항목</h3><p class="mut" style="font-size:14px">지운 여행·일정·경비·기록은 ${TRDAYS}일 동안 여기서 되돌릴 수 있어요. 지나면 완전히 지워져요.</p><div id="trL" class="trl"><p class="mut">불러오는 중…</p></div><div class="mf"><span class="sp"></span><button class="btn" data-act="close">닫기</button></div>`
+  );
+  drawTrash();
+}
+async function drawTrash() {
+  let srv = [],
+    err = '';
+  if (window.TN_SYNC && TN_SYNC.trashList && S.user) {
+    try {
+      srv = await TN_SYNC.trashList();
+    } catch (e) {
+      err = e.message || String(e);
+    }
+  }
+  const el = $('#trL');
+  if (!el) return;
+  const now = Date.now();
+  const rows = [
+    ...srv.map(r => ({
+      k: 's:' + r.id,
+      kind: r.kind,
+      title: r.title,
+      trip: r.trip_title,
+      at: Date.parse(r.deleted_at) || now,
+      by: trWho(r)
+    })),
+    ...trLoad().map(x => ({
+      k: 'l:' + x.id,
+      kind: x.kind,
+      title: x.title,
+      trip: x.tripTitle,
+      at: x.at,
+      by: '이 기기'
+    }))
+  ].sort((a, b) => b.at - a.at);
+  el.innerHTML =
+    (err ? `<p class="mut">계정 휴지통을 불러오지 못했어요: ${esc(err)}</p>` : '') +
+    (rows.length
+      ? rows
+          .map(r => {
+            const left = Math.max(1, Math.ceil((r.at + TRDAYS * 864e5 - now) / 864e5));
+            return `<div class="trr"><span class="trk">${TRKIND[r.kind] || ''}</span><div class="trm"><b>${esc(r.title || '(이름 없음)')}</b><small>${r.kind === 'trip' ? '' : esc(r.trip) + ' · '}${new Date(r.at).toLocaleDateString('ko-KR', { month: 'numeric', day: 'numeric' })} · ${esc(r.by)} 지움 · ${left}일 남음</small></div><button class="btn sm" data-trr="${esc(r.k)}">되돌리기</button><button class="btn sm dg" data-trx="${esc(r.k)}">영구 삭제</button></div>`;
+          })
+          .join('')
+      : err
+        ? ''
+        : '<p class="mut">최근 지운 항목이 없어요.</p>');
+}
+async function trRestore(key) {
+  const [src, id] = key.split(/:(.*)/s);
+  if (src === 'l') {
+    const x = trTake(id);
+    if (!x) return drawTrash();
+    if (!trPutLocal(x)) {
+      const a = trLoad();
+      a.unshift(x);
+      trSave(a);
+      return;
+    }
+    save();
+    render();
+    toast(`${TRKIND[x.kind]}을(를) 되돌렸어요`);
+    return drawTrash();
+  }
+  try {
+    const sid = await TN_SYNC.trashRestore(id);
+    render();
+    toast('되돌렸어요');
+    drawTrash();
+  } catch (e) {
+    toast('되돌리지 못했어요: ' + (e.message || e));
+  }
+}
+async function trForget(key, el) {
+  if (!el.dataset.ok) {
+    el.dataset.ok = '1';
+    el.textContent = '한 번 더 누르면 완전히 지워요';
+    return;
+  }
+  const [src, id] = key.split(/:(.*)/s);
+  if (src === 'l') {
+    trTake(id);
+    return drawTrash();
+  }
+  try {
+    await TN_SYNC.trashDelete(id);
+    drawTrash();
+  } catch (e) {
+    toast('지우지 못했어요: ' + (e.message || e));
+  }
+}
 /* 경비 */
 function budget(t) {
   if (S.expD === undefined || (S.expD && (S.expD < t.start || S.expD > t.end)))
@@ -124,7 +308,7 @@ function budget(t) {
 
 /* ---------- 클릭 처리 (경비) ----------
  * 숫자는 확인 순서예요. 작은 번호부터 차례로 확인하고, 처리했으면 NEXT가 아닌 값을 돌려줘요. */
-onClick(61, function clickBudget(e, b, d, t) {
+onClick(64, function clickBudget(e, b, d, t) {
   if (d.bc) {
     S.bc = d.bc;
     return render();
@@ -132,7 +316,7 @@ onClick(61, function clickBudget(e, b, d, t) {
   return NEXT;
 });
 
-onClick(117, function clickBudget2(e, b, d, t) {
+onClick(120, function clickBudget2(e, b, d, t) {
   if (d.xdone) {
     const x = t.exp.find(q => q.id === d.xdone);
     x.done = !x.done;
@@ -143,17 +327,32 @@ onClick(117, function clickBudget2(e, b, d, t) {
   return NEXT;
 });
 
-onClick(119, function clickBudget3(e, b, d, t) {
+onClick(122, function clickBudget3(e, b, d, t) {
   if (d.dx) {
     if (!d.ok) {
       const x = t.exp.find(y => y.id === d.dx);
       return modal(
-        `<h3>이 경비 내역을 정말 삭제하시겠습니까?</h3>${x ? `<p class="mut">${esc(x.x)} · ${money(x.a, x.cur)}</p>` : ''}<p class="mut">삭제하면 되돌릴 수 없어요.</p><div class="mf"><button class="btn" data-act="close">취소</button><button class="btn ac" style="background:var(--red);border-color:var(--red)" data-dx="${d.dx}" data-ok="1">삭제</button></div>`
+        `<h3>이 경비 내역을 정말 삭제하시겠습니까?</h3>${x ? `<p class="mut">${esc(x.x)} · ${money(x.a, x.cur)}</p>` : ''}<p class="mut">${TRDAYS}일 동안 설정 › 최근 지운 항목에서 되돌릴 수 있어요.</p><div class="mf"><button class="btn" data-act="close">취소</button><button class="btn ac" style="background:var(--red);border-color:var(--red)" data-dx="${d.dx}" data-ok="1">삭제</button></div>`
       );
     }
-    t.exp = t.exp.filter(x => x.id !== d.dx);
+    const x = t.exp.find(y => y.id === d.dx);
+    t.exp = t.exp.filter(y => y.id !== d.dx);
     closeM();
-    toast('경비 내역을 삭제했어요');
+    if (x) {
+      const lid = trashPut('expense', t, x);
+      toast('경비 내역을 삭제했어요', '되돌리기', () =>
+        undoDel(
+          'expense',
+          t,
+          x,
+          () => {
+            if (!t.exp.includes(x)) t.exp.push(x);
+            save();
+          },
+          lid
+        )
+      );
+    }
     S.ks = 1;
     return render();
   }
